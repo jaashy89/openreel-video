@@ -69,7 +69,7 @@ export const ToolcraftButton = React.forwardRef<HTMLElement, ToolcraftButtonProp
               {icon}
             </span>
           ) : null}
-          {label ? <span className="truncate">{label}</span> : null}
+          {label ? <span className="min-w-0 truncate">{label}</span> : null}
           {endContent ? (
             <span className="flex shrink-0 items-center justify-center">
               {endContent}
