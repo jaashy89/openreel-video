@@ -7,12 +7,14 @@ patchedDependencies:
 ignoredBuiltDependencies:
   - core-js
   - esbuild
+  - onnxruntime-node
   - protobufjs
   - sharp
   - workerd
 allowBuilds:
   core-js: false
   esbuild: false
+  onnxruntime-node: false
   protobufjs: false
   sharp: false
   workerd: false

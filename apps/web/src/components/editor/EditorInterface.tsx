@@ -451,13 +451,13 @@ export const EditorInterface: React.FC = () => {
     : timelineVh;
   const gridStyle: React.CSSProperties = chatVisible
     ? {
-        gridTemplateColumns: `${mediaWidth}px ${RESIZE_HANDLE}px 1fr ${RESIZE_HANDLE}px ${inspectorWidth}px ${RESIZE_HANDLE}px ${chatWidth}px`,
+        gridTemplateColumns: `${mediaWidth}px ${RESIZE_HANDLE}px minmax(${MIN_STAGE_W}px, 1fr) ${RESIZE_HANDLE}px ${inspectorWidth}px ${RESIZE_HANDLE}px ${chatWidth}px`,
         gridTemplateRows: `1fr ${RESIZE_HANDLE}px ${effectiveTimelineVh}vh`,
         gridTemplateAreas:
           "'media mh stage ih inspector ch chat' 'th th th th th th th' 'timeline timeline timeline timeline timeline timeline timeline'",
       }
     : {
-        gridTemplateColumns: `${mediaWidth}px ${RESIZE_HANDLE}px 1fr ${RESIZE_HANDLE}px ${inspectorWidth}px`,
+        gridTemplateColumns: `${mediaWidth}px ${RESIZE_HANDLE}px minmax(${MIN_STAGE_W}px, 1fr) ${RESIZE_HANDLE}px ${inspectorWidth}px`,
         gridTemplateRows: `1fr ${RESIZE_HANDLE}px ${effectiveTimelineVh}vh`,
         gridTemplateAreas:
           "'media mh stage ih inspector' 'th th th th th' 'timeline timeline timeline timeline timeline'",
@@ -473,7 +473,7 @@ export const EditorInterface: React.FC = () => {
       <div className="flex-1 min-h-0 flex">
         <EditorActionRail />
         <div
-          className="flex-1 min-h-0 grid gap-0 bg-bg p-2.5"
+          className="flex-1 min-h-0 grid gap-0 bg-bg p-2.5 overflow-x-auto overflow-y-hidden"
           style={gridStyle}
         >
         <div

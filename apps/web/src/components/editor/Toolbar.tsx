@@ -415,7 +415,7 @@ export const Toolbar: React.FC = () => {
   ];
 
   return (
-    <header className="h-[60px] flex items-center gap-[18px] px-[18px] bg-bg-1 border-b border-border shrink-0 z-30 relative">
+    <header className="h-[60px] flex items-center gap-2 sm:gap-[18px] px-2.5 sm:px-[18px] bg-bg-1 border-b border-border shrink-0 z-30 relative">
       {/* ─── Left: mode switch ────────────────────────────────── */}
       <WorkspaceModeTabs
         activeMode="video"

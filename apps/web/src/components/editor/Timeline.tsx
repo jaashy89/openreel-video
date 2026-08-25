@@ -75,6 +75,11 @@ import {
   type TrackLayerFilter,
 } from "./timeline/track-layer-filter";
 import { getTrackDragAutoScrollDelta } from "./timeline/track-drag-auto-scroll";
+import {
+  moveLinkedCaptions,
+  trimLinkedCaptions,
+} from "../../utils/linked-caption-edit";
+import { CaptionBatchSelectButton } from "./timeline/CaptionBatchSelectButton";
 
 const TRACK_LAYER_FILTERS: readonly {
   id: TrackLayerFilter;
@@ -756,7 +761,15 @@ export const Timeline: React.FC = () => {
           startTime: newStartTime,
         });
       } else {
-        await moveClip(clipId, newStartTime, targetTrackId);
+        const sourceClip = store.getClip(clipId);
+        const result = await moveClip(clipId, newStartTime, targetTrackId);
+        if (result.success && sourceClip) {
+          moveLinkedCaptions(
+            useProjectStore.getState(),
+            sourceClip,
+            newStartTime,
+          );
+        }
       }
     },
     [moveClip],
@@ -866,6 +879,13 @@ export const Timeline: React.FC = () => {
           modifiedAt: Date.now(),
         },
       }));
+      const newStartTime = edge === "left" ? newTime : clip.startTime;
+      trimLinkedCaptions(
+        useProjectStore.getState(),
+        clip,
+        newStartTime,
+        newStartTime + newDuration,
+      );
     },
     [tracks],
   );
@@ -940,7 +960,7 @@ export const Timeline: React.FC = () => {
       className="h-full bg-tl-bg flex flex-col min-h-0 relative overflow-hidden"
     >
       {/* ── Timeline toolbar (mock: 48px line-icon tools + emerald zoom slider) ── */}
-      <div className="flex items-center h-12 px-4 gap-4 bg-bg-1 border-b border-border shrink-0 relative z-50">
+      <div className="flex items-center h-12 px-2 sm:px-4 gap-2 sm:gap-4 bg-bg-1 border-b border-border shrink-0 relative z-50 overflow-x-auto scrollbar-none">
         <TLTool onClick={undo} disabled={!canUndo()} title="Undo (⌘Z)">
           <Undo2 size={16} aria-hidden />
         </TLTool>
@@ -1289,13 +1309,15 @@ export const Timeline: React.FC = () => {
           />
         </Popover>
 
-        <div className="ml-auto flex items-center gap-3">
+        <CaptionBatchSelectButton />
+
+        <div className="ml-auto flex items-center gap-3 shrink-0">
           {/* Zoom control (mock: minus / emerald slider track + knob / plus) */}
           <div className="flex items-center gap-2.5">
             <TLTool onClick={zoomOut} title="Zoom out">
               <ZoomOut size={16} aria-hidden />
             </TLTool>
-            <div className="relative h-5 w-[150px]">
+            <div className="relative h-5 w-[80px] sm:w-[150px]">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute left-0 top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-bg-2"

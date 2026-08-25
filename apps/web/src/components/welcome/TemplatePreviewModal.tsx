@@ -212,7 +212,7 @@ export const TemplatePreviewModal: React.FC<TemplatePreviewModalProps> = ({
         }
         content={
         <LayoutContent>
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <div className="aspect-video bg-background rounded-xl overflow-hidden mb-4 border border-border">
                 {template.thumbnailUrl ? (

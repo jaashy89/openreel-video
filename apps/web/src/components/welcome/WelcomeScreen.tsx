@@ -340,7 +340,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
             })}
           </div>
 
-          <div className="flex items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <Button
               label="Browse templates"
               variant="secondary"
@@ -365,7 +365,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
           </div>
         </div>
 
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-4">
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-4 pb-4">
           <div className="flex items-center gap-2">
             <ToolcraftSwitchControl
               label="Skip on startup"
