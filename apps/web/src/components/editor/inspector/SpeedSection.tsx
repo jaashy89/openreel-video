@@ -139,7 +139,7 @@ export const SpeedSection: React.FC<SpeedSectionProps> = ({ clip }) => {
             onClick={() => handleSpeedPreset(preset.value)}
             className={`px-3 py-2 text-xs font-medium rounded-lg transition-all ${
               currentSpeed === preset.value
-                ? "bg-primary text-white shadow-lg shadow-primary/20"
+                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
                 : "bg-bg-2 hover:bg-bg-elev text-fg-2 hover:text-fg border border-border"
             }`}
           >

@@ -299,7 +299,7 @@ export const AiTab: React.FC<AiTabProps> = ({
                 className={`w-full justify-center ${
                   isApplyingSelectedClipEffect
                     ? "bg-bg-2 border-border text-fg-3"
-                    : "bg-bg-2 hover:bg-primary hover:text-white border-border hover:border-primary"
+                    : "bg-bg-2 hover:bg-primary hover:text-primary-foreground border-border hover:border-primary"
                 }`}
               />
             )}
@@ -322,7 +322,7 @@ export const AiTab: React.FC<AiTabProps> = ({
                     ? "bg-green-500/20 border-green-500 text-green-400"
                     : isEnhancingAudio || isApplyingSelectedClipEffect
                       ? "bg-bg-2 border-border text-fg-3"
-                      : "bg-bg-2 hover:bg-primary hover:text-white border-border hover:border-primary"
+                      : "bg-bg-2 hover:bg-primary hover:text-primary-foreground border-border hover:border-primary"
                 }`}
               />
             )}
@@ -336,7 +336,7 @@ export const AiTab: React.FC<AiTabProps> = ({
                 className={`w-full justify-center ${
                   isApplyingSelectedClipEffect
                     ? "bg-bg-2 border-border text-fg-3"
-                    : "bg-bg-2 hover:bg-primary hover:text-white border-border hover:border-primary"
+                    : "bg-bg-2 hover:bg-primary hover:text-primary-foreground border-border hover:border-primary"
                 }`}
               />
             )}

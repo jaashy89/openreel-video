@@ -36,7 +36,7 @@ const SceneCard: React.FC<{ scene: CreationSceneReview; active: boolean }> = ({
         <span className="text-sm font-medium text-white/90">{scene.name}</span>
       </div>
       {scene.ok ? (
-        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+        <CheckCircle2 className="h-4 w-4 text-lime-400" />
       ) : (
         <AlertTriangle className="h-4 w-4 text-red-400" />
       )}

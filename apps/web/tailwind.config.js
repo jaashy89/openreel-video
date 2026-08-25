@@ -107,8 +107,11 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "system-ui", "sans-serif"],
-        mono: ["Geist Mono", "monospace"],
+        sans: ["Space Grotesk", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+      },
+      transitionTimingFunction: {
+        foundry: "cubic-bezier(0.4, 0, 0.2, 1)",
       },
       boxShadow: {
         sm: "var(--shadow-sm)",

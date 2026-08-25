@@ -49,7 +49,7 @@ const PIN_COLORS = [
   "#22d3ee",
   "#f97316",
   "#14b8a6",
-  "#34d399",
+  "#dfff61",
   "#f43f5e",
   "#facc15",
 ] as const;

@@ -42,12 +42,12 @@ const MasterChannel: React.FC<{
   };
 
   return (
-    <div className="flex flex-col items-center gap-2 p-3 bg-gray-900 rounded-lg min-w-[100px] border border-gray-700">
-      <Text type="label" weight="bold" className="text-xs text-gray-300">MASTER</Text>
+    <div className="flex flex-col items-center gap-2 p-3 bg-bg-2 rounded-lg min-w-[100px] border border-border">
+      <Text type="label" weight="bold" className="text-xs text-fg-2">MASTER</Text>
 
       {/* Stereo level meter */}
       <div className="flex gap-1 h-32 w-6">
-        <div className="flex-1 bg-gray-800 rounded-sm overflow-hidden relative">
+        <div className="flex-1 bg-bg-3 rounded-sm overflow-hidden relative">
           <div
             className={`absolute bottom-0 left-0 right-0 transition-all duration-75 ${getColor(
               levelPercent,
@@ -55,11 +55,11 @@ const MasterChannel: React.FC<{
             style={{ height: `${levelPercent}%` }}
           />
           <div
-            className="absolute left-0 right-0 h-0.5 bg-white"
+            className="absolute left-0 right-0 h-0.5 bg-fg"
             style={{ bottom: `${peakPercent}%` }}
           />
         </div>
-        <div className="flex-1 bg-gray-800 rounded-sm overflow-hidden relative">
+        <div className="flex-1 bg-bg-3 rounded-sm overflow-hidden relative">
           <div
             className={`absolute bottom-0 left-0 right-0 transition-all duration-75 ${getColor(
               levelPercent,
@@ -67,7 +67,7 @@ const MasterChannel: React.FC<{
             style={{ height: `${levelPercent}%` }}
           />
           <div
-            className="absolute left-0 right-0 h-0.5 bg-white"
+            className="absolute left-0 right-0 h-0.5 bg-fg"
             style={{ bottom: `${peakPercent}%` }}
           />
         </div>
@@ -75,7 +75,7 @@ const MasterChannel: React.FC<{
 
       {/* Master fader */}
       <div className="flex flex-col items-center gap-1">
-        <span className="text-xs text-gray-400 font-mono w-12 text-center">
+        <span className="text-xs text-fg-3 font-mono w-12 text-center">
           {formatDb(dbValue)} dB
         </span>
         <Slider
@@ -88,18 +88,18 @@ const MasterChannel: React.FC<{
           value={volume}
           onChange={onVolumeChange}
           valueDisplay="none"
-          className="h-24 w-2 appearance-none bg-gray-700 rounded-full cursor-pointer
+          className="h-24 w-2 appearance-none bg-bg-3 rounded-full cursor-pointer
  [writing-mode:vertical-lr] [direction:rtl]
  [&::-webkit-slider-thumb]:appearance-none
  [&::-webkit-slider-thumb]:w-4
  [&::-webkit-slider-thumb]:h-6
- [&::-webkit-slider-thumb]:bg-orange-500
+ [&::-webkit-slider-thumb]:bg-accent
  [&::-webkit-slider-thumb]:rounded
  [&::-webkit-slider-thumb]:cursor-pointer
  [&::-webkit-slider-thumb]:shadow-md
  [&::-moz-range-thumb]:w-4
  [&::-moz-range-thumb]:h-6
- [&::-moz-range-thumb]:bg-orange-500
+ [&::-moz-range-thumb]:bg-accent
  [&::-moz-range-thumb]:rounded
  [&::-moz-range-thumb]:cursor-pointer
  [&::-moz-range-thumb]:border-0"
@@ -296,14 +296,14 @@ export const AudioMixer: React.FC<AudioMixerProps> = ({
 
   return (
     <div
-      className="bg-gray-900 border-t border-gray-700 p-4"
+      className="bg-bg-1 border-t border-border p-4"
       data-testid="audio-mixer"
       role="region"
       aria-label="Audio Mixing Console"
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <Text type="body" weight="semibold" className="text-lg text-white">Audio Mixer</Text>
+        <Text type="body" weight="semibold" className="text-lg text-fg">Audio Mixer</Text>
         {onClose && (
           <IconButton
             label="Close mixer"
@@ -311,7 +311,7 @@ export const AudioMixer: React.FC<AudioMixerProps> = ({
             icon={<X size={16} aria-hidden />}
             variant="ghost"
             size="sm"
-            className="text-gray-400 hover:text-white transition-colors"
+            className="text-fg-3 hover:text-accent transition-colors"
           />
         )}
       </div>
@@ -332,7 +332,7 @@ export const AudioMixer: React.FC<AudioMixerProps> = ({
             />
           ))
         ) : (
-          <Text type="supporting" color="secondary" className="text-gray-500 text-sm py-8 px-4">
+          <Text type="supporting" color="secondary" className="text-fg-muted text-sm py-8 px-4">
             No audio tracks in timeline. Add audio or video tracks to see
             channel strips.
           </Text>
@@ -340,7 +340,7 @@ export const AudioMixer: React.FC<AudioMixerProps> = ({
 
         {/* Separator */}
         {channels.length > 0 && (
-          <div className="w-px bg-gray-700 mx-2 self-stretch" />
+          <div className="w-px bg-border mx-2 self-stretch" />
         )}
 
         {/* Master channel */}
@@ -353,7 +353,7 @@ export const AudioMixer: React.FC<AudioMixerProps> = ({
       </div>
 
       {/* Status bar */}
-      <div className="mt-3 pt-3 border-t border-gray-800 flex items-center justify-between text-xs text-gray-500">
+      <div className="mt-3 pt-3 border-t border-border flex items-center justify-between text-xs text-fg-muted">
         <span>
           {channels.length} channel{channels.length !== 1 ? "s" : ""}
           {hasSoloedTracks && (

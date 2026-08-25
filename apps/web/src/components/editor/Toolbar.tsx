@@ -480,7 +480,7 @@ export const Toolbar: React.FC = () => {
             <button
               type="button"
               onClick={() => handleExport("mp4")}
-              className="rounded-l-[8px] rounded-r-none bg-accent px-[18px] py-[9px] text-[13px] font-semibold text-white"
+              className="rounded-l-[8px] rounded-r-none bg-accent px-[18px] py-[9px] text-[13px] font-semibold text-accent-fg"
             >
               Export
             </button>

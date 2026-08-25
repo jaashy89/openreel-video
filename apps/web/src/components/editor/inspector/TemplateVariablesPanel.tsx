@@ -452,7 +452,7 @@ export const TemplateVariablesPanel: React.FC<TemplateVariablesPanelProps> = ({
           isDisabled={!canApply}
           className={`w-full py-2 rounded-lg text-[11px] font-medium transition-all ${
             canApply
-              ? "bg-primary text-white hover:bg-primary/90"
+              ? "bg-primary text-primary-foreground hover:bg-primary/90"
               : "bg-bg-2 text-fg-3 cursor-not-allowed"
           }`}
         />

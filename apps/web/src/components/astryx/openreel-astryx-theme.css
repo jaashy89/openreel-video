@@ -1,12 +1,38 @@
-/* OpenReel brand overrides layered after the prebuilt Astryx Neutral theme. */
+/* 5AB "Foundry" brand overrides layered after the prebuilt Astryx Neutral theme.
+   Dark, technical, editorial. Accent = lime #DFFF61, fonts = Space Grotesk + JetBrains Mono. */
 [data-astryx-theme="neutral"] {
-  --color-accent: light-dark(#10b981, #34d399);
-  --color-accent-muted: light-dark(#e6f9f1, #064e3b);
-  --color-text-accent: light-dark(#059669, #6ee7b7);
-  --color-icon-accent: light-dark(#059669, #6ee7b7);
-  --color-on-accent: #ffffff;
-  --font-family-body: "Inter", -apple-system, BlinkMacSystemFont, system-ui,
-    sans-serif;
-  --font-family-heading: "Inter", -apple-system, BlinkMacSystemFont, system-ui,
-    sans-serif;
+  /* Accent — Foundry lime. Darker in light mode so it reads on white;
+     bright #DFFF61 in dark mode where it pops on ink. */
+  --color-accent: light-dark(#65a30d, #dfff61);
+  --color-accent-muted: light-dark(#ecfccb, #dfff6126);
+  --color-text-accent: light-dark(#4d7c0f, #dfff61);
+  --color-icon-accent: light-dark(#4d7c0f, #dfff61);
+  --color-on-accent: #0a0a0b;
+
+  /* Surfaces — Foundry ink / panel / panel2 */
+  --color-background-body: light-dark(#f6f6f9, #0a0a0b);
+  --color-background-surface: light-dark(#ffffff, #131315);
+  --color-background-card: light-dark(#ffffff, #131315);
+  --color-background-popover: light-dark(#ffffff, #1a1a1d);
+  --color-background-muted: light-dark(#f0f0f3, #1a1a1d);
+
+  /* Text — white by default in dark, ink in light */
+  --color-text-primary: light-dark(#0a0a0b, #ffffff);
+  --color-text-secondary: light-dark(#52525b, #f4f4f5);
+  --color-text-disabled: light-dark(#a1a1aa, #d4d4d8);
+
+  /* Borders — Foundry line */
+  --color-border: light-dark(#e7e7ea, #27272b);
+  --color-border-emphasized: light-dark(#d4d4d8, #3f3f46);
+
+  /* Icons — inherit text tokens */
+  --color-icon-primary: light-dark(#0a0a0b, #ffffff);
+  --color-icon-secondary: light-dark(#52525b, #f4f4f5);
+  --color-icon-disabled: light-dark(#a1a1aa, #d4d4d8);
+
+  /* Fonts — Space Grotesk (sans) + JetBrains Mono (mono) */
+  --font-family-body: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-family-heading: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-family-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+    monospace;
 }

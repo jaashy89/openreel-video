@@ -1227,7 +1227,7 @@ export const ClipTransitionSection: React.FC<ClipTransitionSectionProps> = ({
               variant={entryPreset === preset.id ? "green" : "muted"}
               className={`flex items-center justify-center gap-1 border ${
                 entryPreset === preset.id
-                  ? "border-primary bg-primary text-white font-medium"
+                  ? "border-primary bg-primary text-primary-foreground font-medium"
                   : "bg-bg-2 border border-border text-fg-2 hover:text-fg hover:border-text-muted"
               }`}
             >
@@ -1289,7 +1289,7 @@ export const ClipTransitionSection: React.FC<ClipTransitionSectionProps> = ({
               variant={exitPreset === preset.id ? "green" : "muted"}
               className={`flex items-center justify-center gap-1 border ${
                 exitPreset === preset.id
-                  ? "border-primary bg-primary text-white font-medium"
+                  ? "border-primary bg-primary text-primary-foreground font-medium"
                   : "bg-bg-2 border border-border text-fg-2 hover:text-fg hover:border-text-muted"
               }`}
             >

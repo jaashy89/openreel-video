@@ -77,7 +77,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                 onClick={() => setElevenLabsModel(fav.modelId)}
                 className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] transition-colors ${
                   elevenLabsModel === fav.modelId
-                    ? "bg-primary text-white font-medium"
+                    ? "bg-primary text-primary-foreground font-medium"
                     : "bg-bg-2 text-fg-2 hover:text-fg border border-border"
                 }`}
               >

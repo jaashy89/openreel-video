@@ -1,67 +1,67 @@
 /* ============================================================
-   ClipCut Desktop — DaVinci-Resolve-style charcoal/emerald tokens
+   5AB "Foundry" Desktop — ink/panel surfaces, lime accent
    Scoped under .openreel-desktop. Overrides the same CSS variable
    names index.css defines so desktop components reuse the existing
-   Tailwind utilities and inherit the Resolve look.
-   Surfaces: charcoal-neutral (hue ~250, low chroma).
-   Accent: emerald (hue ~162).
+   Tailwind utilities and inherit the Foundry look.
+   Surfaces: ink #0A0A0B / panel #131315 / panel2 #1A1A1D.
+   Accent: lime #DFFF61.
    ============================================================ */
 .openreel-desktop {
   color-scheme: dark;
 
-  --bg: oklch(0.16 0.004 250);
-  --bg-1: oklch(0.185 0.004 250);
-  --bg-2: oklch(0.21 0.004 250);
-  --bg-3: oklch(0.25 0.004 250);
-  --bg-elev: oklch(0.235 0.004 250);
-  --border: oklch(0.3 0.004 250);
-  --border-strong: oklch(0.38 0.005 250);
+  --bg: #0a0a0b;
+  --bg-1: #131315;
+  --bg-2: #1a1a1d;
+  --bg-3: #1f1f23;
+  --bg-elev: #1a1a1d;
+  --border: #27272b;
+  --border-strong: #3f3f46;
 
-  --fg: oklch(0.93 0.004 250);
-  --fg-2: oklch(0.72 0.006 250);
-  --fg-3: oklch(0.58 0.006 250);
-  --fg-muted: oklch(0.46 0.006 250);
+  --fg: #f6f6f9;
+  --fg-2: #a1a1aa;
+  --fg-3: #71717a;
+  --fg-muted: #52525b;
 
-  --hover: oklch(0.27 0.004 250);
-  --selected: oklch(0.3 0.03 162);
+  --hover: #1a1a1d;
+  --selected: #dfff6126;
 
-  --accent: oklch(0.7 0.15 162);
-  --accent-strong: oklch(0.63 0.16 162);
-  --accent-soft: oklch(0.3 0.05 162);
-  --accent-fg: oklch(0.16 0.004 250);
-  --accent-glow: oklch(0.7 0.15 162 / 0.35);
+  --accent: #dfff61;
+  --accent-strong: #c9e63f;
+  --accent-soft: #dfff6126;
+  --accent-fg: #0a0a0b;
+  --accent-glow: rgba(223, 255, 97, 0.35);
 
-  --track-bg: oklch(0.2 0.004 250);
-  --tl-bg: oklch(0.15 0.004 250);
-  --waveform: oklch(0.7 0.15 162 / 0.55);
-  --stage-bg: oklch(0.12 0.003 250);
-  --screen-bg: oklch(0 0 0);
+  --track-bg: #0a0a0b;
+  --tl-bg: #0a0a0b;
+  --waveform: #dfff61;
+  --stage-bg: #0a0a0b;
+  --screen-bg: #000000;
 
-  --shadow-sm: 0 1px 0 oklch(0 0 0 / 0.4), 0 1px 2px oklch(0 0 0 / 0.3);
-  --shadow-md: 0 1px 0 oklch(0 0 0 / 0.5), 0 6px 24px oklch(0 0 0 / 0.4);
-  --shadow-lg: 0 1px 0 oklch(0 0 0 / 0.6), 0 24px 60px oklch(0 0 0 / 0.5);
+  --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 1px 0 rgba(0, 0, 0, 0.5), 0 6px 24px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 1px 0 rgba(0, 0, 0, 0.6), 0 24px 60px rgba(0, 0, 0, 0.5);
 
-  --c-video: oklch(0.6 0.11 200);
-  --c-text: oklch(0.78 0.13 80);
-  --c-audio: oklch(0.7 0.1 195);
-  --c-music: oklch(0.7 0.14 295);
+  --c-video: #6a9bd8;
+  --c-text: #e8a44a;
+  --c-audio: #a3e635;
+  --c-music: #14b8a6;
 
-  --background: 220 8% 10%;
-  --foreground: 0 0% 93%;
-  --card: 220 7% 14%;
-  --card-foreground: 0 0% 93%;
-  --popover: 220 7% 14%;
-  --popover-foreground: 0 0% 93%;
-  --primary: 158 64% 52%;
-  --primary-foreground: 220 8% 10%;
-  --secondary: 220 6% 19%;
-  --secondary-foreground: 0 0% 93%;
-  --muted: 220 6% 19%;
-  --muted-foreground: 220 6% 64%;
-  --accent-hsl: 220 6% 23%;
-  --accent-foreground: 0 0% 93%;
-  --destructive: 0 62% 50%;
+  --background: 240 5% 4%;
+  --foreground: 240 24% 97%;
+  --card: 240 5% 8%;
+  --card-foreground: 240 24% 97%;
+  --popover: 240 5% 8%;
+  --popover-foreground: 240 24% 97%;
+  --primary: 72 100% 69%;
+  --primary-foreground: 240 5% 4%;
+  --secondary: 240 5% 12%;
+  --secondary-foreground: 240 24% 97%;
+  --muted: 240 5% 12%;
+  --muted-foreground: 240 5% 65%;
+  --accent-hsl: 240 5% 16%;
+  --accent-foreground: 240 24% 97%;
+  --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 95%;
-  --input: 220 6% 25%;
-  --ring: 158 64% 52%;
+  --input: 240 5% 16%;
+  --ring: 72 100% 69%;
 }

@@ -283,7 +283,7 @@ const PresetCard: React.FC<PresetCardProps> = ({
         )}
         {isHovered && !isApplied && (
           <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-            <Text type="supporting" className="text-[10px] text-white font-medium px-2 py-1 bg-primary rounded">
+            <Text type="supporting" className="text-[10px] text-primary-foreground font-medium px-2 py-1 bg-primary rounded">
               Apply
             </Text>
           </div>
@@ -604,7 +604,7 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
               onClick={() => setSelectedCategory(category.id)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] whitespace-nowrap transition-colors relative ${
                 selectedCategory === category.id
-                  ? "bg-primary text-white font-medium"
+                  ? "bg-primary text-primary-foreground font-medium"
                   : "bg-bg-2 text-fg-2 hover:text-fg"
               }`}
             >

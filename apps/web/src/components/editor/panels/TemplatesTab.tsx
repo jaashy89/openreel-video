@@ -186,7 +186,7 @@ export const TemplatesTab: React.FC = () => {
           }
         }}
       >
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary text-white shadow-xs group-hover:scale-105 transition-transform">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs group-hover:scale-105 transition-transform">
           <Sparkles size={18} />
         </span>
         <span className="min-w-0 flex-1">

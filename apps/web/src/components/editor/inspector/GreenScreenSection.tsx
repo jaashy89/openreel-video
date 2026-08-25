@@ -70,7 +70,7 @@ const ColorPresetButton: React.FC<{
     variant={isActive ? "green" : "muted"}
     className={`flex items-center gap-1.5 px-2 py-1 rounded text-[9px] transition-colors ${
       isActive
-        ? "bg-primary text-white"
+        ? "bg-primary text-primary-foreground"
         : "bg-bg-2 text-fg-3 hover:text-fg"
     }`}
   >
@@ -227,7 +227,7 @@ export const GreenScreenSection: React.FC<GreenScreenSectionProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2 p-2 bg-gradient-to-r from-green-500/20 to-emerald-500/20 rounded-lg border border-green-500/30">
+      <div className="flex items-center gap-2 p-2 bg-gradient-to-r from-green-500/20 to-lime-500/20 rounded-lg border border-green-500/30">
         <Video size={16} className="text-green-400" />
         <div className="flex flex-col gap-0.5 flex-1">
           <span className="block text-[11px] font-medium text-fg">
@@ -267,7 +267,7 @@ export const GreenScreenSection: React.FC<GreenScreenSectionProps> = ({
                   onClick={() => setIsPickingColor(!isPickingColor)}
                   className={`p-1.5 rounded transition-colors ${
                     isPickingColor
-                      ? "bg-primary text-white"
+                      ? "bg-primary text-primary-foreground"
                       : "bg-bg-2 text-fg-3 hover:text-fg"
                   }`}
                 />

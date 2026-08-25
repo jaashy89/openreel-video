@@ -107,7 +107,7 @@ export const SharePage: React.FC<SharePageProps> = ({ shareId }) => {
             variant="primary"
             size="lg"
             onClick={handleCreateProject}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-white font-bold rounded-lg transition-colors"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-lg transition-colors"
           />
         </div>
       </div>
@@ -136,7 +136,7 @@ export const SharePage: React.FC<SharePageProps> = ({ shareId }) => {
             variant="primary"
             size="lg"
             onClick={handleCreateProject}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-white font-bold rounded-lg transition-colors"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-lg transition-colors"
           />
         </div>
       </div>
@@ -161,7 +161,7 @@ export const SharePage: React.FC<SharePageProps> = ({ shareId }) => {
             variant="primary"
             size="lg"
             onClick={() => window.location.reload()}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-white font-bold rounded-lg transition-colors"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-lg transition-colors"
           />
         </div>
       </div>
@@ -200,7 +200,7 @@ export const SharePage: React.FC<SharePageProps> = ({ shareId }) => {
             variant="primary"
             size="lg"
             onClick={handleDownload}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-white font-bold rounded-lg transition-colors"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-lg transition-colors"
           />
           <Button
             label="Create Your Own"

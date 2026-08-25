@@ -251,7 +251,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
             className={`flex-1 py-2 rounded text-[11px] font-medium transition-colors flex items-center justify-center gap-2 ${
               analysisResult
                 ? "bg-bg-1 hover:bg-background-primary border border-border text-fg"
-                : "bg-primary hover:bg-primary-hover disabled:bg-primary/50 text-white"
+                : "bg-primary hover:bg-primary-hover disabled:bg-primary/50 text-primary-foreground"
             }`}
           />
 
@@ -273,7 +273,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
               }
               onClick={handleCutSilence}
               isDisabled={isCutting}
-              className="flex-1 py-2 bg-primary hover:bg-primary-hover disabled:bg-primary/50 text-white rounded text-[11px] font-medium transition-colors flex items-center justify-center gap-2"
+              className="flex-1 py-2 bg-primary hover:bg-primary-hover disabled:bg-primary/50 text-primary-foreground rounded text-[11px] font-medium transition-colors flex items-center justify-center gap-2"
             />
           )}
         </div>

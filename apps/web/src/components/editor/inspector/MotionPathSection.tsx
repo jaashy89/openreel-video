@@ -226,7 +226,7 @@ export const MotionPathSection: React.FC<MotionPathSectionProps> = ({
                     onClick={() => handlePathTypeChange(type)}
                     className={`py-1.5 rounded text-[9px] capitalize transition-colors ${
                       pathType === type
-                        ? "bg-primary text-white"
+                        ? "bg-primary text-primary-foreground"
                         : "bg-bg-elev border border-border text-fg-2 hover:text-fg"
                     }`}
                   >
@@ -274,7 +274,7 @@ export const MotionPathSection: React.FC<MotionPathSectionProps> = ({
             onClick={handleEditMode}
             className={`w-full ${
               isEditing
-                ? "bg-primary text-white"
+                ? "bg-primary text-primary-foreground"
                 : "bg-bg-2 text-fg border border-border hover:bg-bg-elev"
             }`}
           />

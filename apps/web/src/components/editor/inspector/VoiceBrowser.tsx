@@ -134,7 +134,7 @@ export const VoiceBrowser: React.FC<VoiceBrowserProps> = ({
               variant={selectedVoice === voice.id ? "green" : "muted"}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] transition-colors ${
                 selectedVoice === voice.id
-                  ? "bg-primary text-white font-medium"
+                  ? "bg-primary text-primary-foreground font-medium"
                   : "bg-bg-2 text-fg-2 hover:text-fg border border-border"
               }`}
             >
@@ -171,7 +171,7 @@ export const VoiceBrowser: React.FC<VoiceBrowserProps> = ({
                   variant={selectedVoice === fav.voiceId ? "green" : "muted"}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] transition-colors ${
                     selectedVoice === fav.voiceId
-                      ? "bg-primary text-white font-medium"
+                      ? "bg-primary text-primary-foreground font-medium"
                       : "bg-bg-2 text-fg-2 hover:text-fg border border-border"
                   }`}
                 >

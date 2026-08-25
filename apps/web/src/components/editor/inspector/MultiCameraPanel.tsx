@@ -441,7 +441,7 @@ export const MultiCameraPanel: React.FC<MultiCameraPanelProps> = () => {
               isDisabled={selectedClips.length < 2}
               className={`w-full flex items-center justify-center gap-2 py-2 text-[10px] rounded-lg transition-colors ${
                 selectedClips.length >= 2
-                  ? "bg-primary text-white hover:bg-primary/90"
+                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
                   : "bg-bg-2 text-fg-3 cursor-not-allowed"
               }`}
             />

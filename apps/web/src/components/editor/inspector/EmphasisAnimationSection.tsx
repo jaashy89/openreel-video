@@ -288,7 +288,7 @@ export const EmphasisAnimationSection: React.FC<
           onClick={() => handleTypeChange("none")}
           className={`py-2 rounded-lg text-[10px] font-medium transition-all ${
             currentAnimation.type === "none"
-              ? "bg-primary text-white"
+              ? "bg-primary text-primary-foreground"
               : "bg-bg-2 border border-border text-fg-2 hover:text-fg"
           }`}
         />
@@ -315,7 +315,7 @@ export const EmphasisAnimationSection: React.FC<
                 onClick={() => handleTypeChange(anim.type)}
                 className={`py-2 px-2 rounded-lg text-[10px] transition-all text-left ${
                   currentAnimation.type === anim.type
-                    ? "bg-primary text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-bg-2 border border-border text-fg-2 hover:text-fg hover:border-primary/50"
                   }`}
               >
@@ -594,7 +594,7 @@ export const EmphasisAnimationSection: React.FC<
                       className={`py-1.5 rounded text-[9px] transition-all ${
                         currentAnimation.focusPoint?.x === preset.x &&
                         currentAnimation.focusPoint?.y === preset.y
-                          ? "bg-primary text-white"
+                          ? "bg-primary text-primary-foreground"
                         : "bg-bg-2 border border-border text-fg-3 hover:text-fg"
                       }`}
                     >

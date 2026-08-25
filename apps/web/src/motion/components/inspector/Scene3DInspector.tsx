@@ -104,7 +104,7 @@ export function Scene3DInspector({
         object: { kind: "rounded-box", size: 0.5 },
         material: {
           kind: "physical",
-          color: "#10b981",
+          color: "#dfff61",
           metalness: 0.1,
           roughness: 0.4,
         },
@@ -214,7 +214,7 @@ export function Scene3DInspector({
           <Field label="Color">
             <div role="group" aria-label="Material color">
               <ColorInput
-                value={active.material?.color ?? "#10b981"}
+                value={active.material?.color ?? "#dfff61"}
                 onChange={(value) =>
                   patchActive({
                     material: { ...active.material, color: value },

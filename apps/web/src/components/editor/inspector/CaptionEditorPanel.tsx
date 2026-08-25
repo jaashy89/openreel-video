@@ -201,7 +201,7 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
                       onClick={() => toggleCaption(caption.id)}
                       className={`grid h-4 w-4 place-items-center rounded border ${
                         selected
-                          ? "border-accent bg-accent text-white"
+                          ? "border-accent bg-accent text-accent-fg"
                           : "border-border bg-bg-1 text-transparent"
                       }`}
                     >

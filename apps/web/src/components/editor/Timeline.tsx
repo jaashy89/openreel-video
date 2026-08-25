@@ -959,7 +959,7 @@ export const Timeline: React.FC = () => {
       data-tour="timeline"
       className="h-full bg-tl-bg flex flex-col min-h-0 relative overflow-hidden"
     >
-      {/* ── Timeline toolbar (mock: 48px line-icon tools + emerald zoom slider) ── */}
+      {/* ── Timeline toolbar (mock: 48px line-icon tools + lime zoom slider) ── */}
       <div className="flex items-center h-12 px-2 sm:px-4 gap-2 sm:gap-4 bg-bg-1 border-b border-border shrink-0 relative z-50 overflow-x-auto scrollbar-none">
         <TLTool onClick={undo} disabled={!canUndo()} title="Undo (⌘Z)">
           <Undo2 size={16} aria-hidden />
@@ -1312,7 +1312,7 @@ export const Timeline: React.FC = () => {
         <CaptionBatchSelectButton />
 
         <div className="ml-auto flex items-center gap-3 shrink-0">
-          {/* Zoom control (mock: minus / emerald slider track + knob / plus) */}
+          {/* Zoom control (mock: minus / lime slider track + knob / plus) */}
           <div className="flex items-center gap-2.5">
             <TLTool onClick={zoomOut} title="Zoom out">
               <ZoomOut size={16} aria-hidden />

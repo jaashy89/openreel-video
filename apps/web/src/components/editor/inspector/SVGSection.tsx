@@ -169,7 +169,7 @@ export const SVGSection: React.FC<SVGSectionProps> = ({ clipId }) => {
                 onClick={() => handleColorModeChange(mode)}
                 className={`px-2 py-1 text-[9px] rounded capitalize transition-colors ${
                   colorStyle.colorMode === mode
-                    ? "bg-primary text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-bg-2 border border-border text-fg-2 hover:text-fg"
                 }`}
               >

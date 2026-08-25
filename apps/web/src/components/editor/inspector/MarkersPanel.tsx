@@ -56,7 +56,7 @@ export const MarkersPanel: React.FC = () => {
 
   const PRESET_COLORS = [
     "#3b82f6", // blue
-    "#10b981", // green
+    "#dfff61", // lime
     "#f59e0b", // amber
     "#ef4444", // red
     "#8b5cf6", // purple

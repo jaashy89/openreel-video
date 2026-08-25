@@ -553,7 +553,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                             <div
                               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                                 selected
-                                  ? "bg-primary text-white"
+                                  ? "bg-primary text-primary-foreground"
                                   : "bg-background-tertiary text-text-secondary"
                               }`}
                             >

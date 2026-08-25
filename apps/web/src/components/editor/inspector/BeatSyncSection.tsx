@@ -213,7 +213,7 @@ export const BeatSyncSection: React.FC<BeatSyncSectionProps> = ({ clipId }) => {
                     variant={manualBpm === bpm ? "green" : "muted"}
                     className={`py-1.5 rounded text-[9px] transition-colors ${
                       manualBpm === bpm
-                        ? "bg-primary text-white"
+                        ? "bg-primary text-primary-foreground"
                         : "bg-bg-1 border border-border text-fg-2 hover:text-fg"
                     }`}
                   >

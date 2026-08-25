@@ -52,7 +52,7 @@ const ViewToggleButton: React.FC<{
     onClick={onClick}
     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors ${
       active
-        ? "bg-primary text-white"
+        ? "bg-primary text-primary-foreground"
         : "bg-bg-2 border border-border text-fg-2 hover:text-fg"
     }`}
   />

@@ -179,7 +179,7 @@ export const FilterPresetsPanel: React.FC<FilterPresetsPanelProps> = ({
               onClick={() => setSelectedCategory(category.id as FilterCategory)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] whitespace-nowrap transition-colors ${
                 selectedCategory === category.id
-                  ? "bg-primary text-white font-medium"
+                  ? "bg-primary text-primary-foreground font-medium"
                   : "bg-bg-2 text-fg-2 hover:text-fg"
               }`}
             />

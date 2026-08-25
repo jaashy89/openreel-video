@@ -3,14 +3,13 @@
 @tailwind utilities;
 
 /* ============================================================
-   ClipCut Editor — v2 design tokens (cinematic dark, emerald)
+   5AB "Foundry" Editor — v2 design tokens (ink/panel, lime)
    All values are CSS variables. Components use Tailwind utilities
    that map to these via tailwind.config.js.
    ============================================================ */
 @layer base {
   :root {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
-      system-ui, sans-serif;
+    font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
     line-height: 1.5;
     font-weight: 400;
     letter-spacing: -0.005em;
@@ -33,79 +32,80 @@
     color-scheme: dark;
   }
 
-  /* light theme — Claude Design "Editor" mock (emerald brand accent, Inter) */
+  /* light theme — 5AB "Foundry" (lime accent, Space Grotesk) */
   :root,
   [data-theme="light"] {
-    --bg: #f4f4f6;            /* window / app background */
+    --bg: #f6f6f9;            /* window / app background */
     --bg-1: #ffffff;          /* cards & elevated surfaces */
     --bg-2: #f0f0f3;          /* recessed insets, pills, search fields */
     --bg-3: #ececed;          /* segmented-control track */
     --bg-elev: #ffffff;
     --border: #e7e7ea;        /* card / input borders */
     --border-strong: #d4d4d8;
-    --fg: #1d1d1f;            /* primary text */
-    --fg-2: #3a3a3c;          /* secondary text */
-    --fg-3: #7c7c82;          /* tertiary / labels */
-    --fg-muted: #9a9a9f;      /* muted / placeholder */
+    --fg: #0a0a0b;            /* primary text (ink) */
+    --fg-2: #3f3f46;          /* secondary text */
+    --fg-3: #71717a;          /* tertiary / labels */
+    --fg-muted: #a1a1aa;      /* muted / placeholder (fog) */
     --hover: #f0f0f3;
-    --selected: #e6f9f1;      /* emerald-soft selected state */
+    --selected: #ecfccb;      /* lime-100 soft selected state */
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
     --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.08);
     --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.16);
     --track-bg: #f7f7f9;
     --tl-bg: #ffffff;
-    --waveform: #8cc79a;
+    --waveform: #65a30d;
     /* preview stage: white so the area around the monitor matches the
        other white surfaces instead of a grey cinema stage */
     --stage-bg: #ffffff;
     --screen-bg: #ffffff;
 
-    /* accent (brand emerald #10b981 — matches the ClipCut logo) */
-    --accent: #10b981;
-    --accent-strong: #059669;
-    --accent-soft: #e6f9f1;
-    --accent-fg: #ffffff;
-    --accent-glow: rgba(16, 185, 129, 0.35);
+    /* accent — darker lime for light surfaces so it reads on white
+       (bright #DFFF61 is reserved for dark mode where it pops on ink) */
+    --accent: #65a30d;        /* lime-600 */
+    --accent-strong: #4d7c0f; /* lime-700 */
+    --accent-soft: #ecfccb;   /* lime-100 */
+    --accent-fg: #0a0a0b;
+    --accent-glow: rgba(101, 163, 13, 0.35);
 
     /* clip palette */
     --c-video: #6a9bd8;
     --c-text: #e8a44a;
-    --c-audio: #8cc79a;
+    --c-audio: #a3e635;
     --c-music: #14b8a6;
   }
 
-  /* dark theme — cinematic, near-black like reference */
+  /* dark theme — Foundry ink, near-black */
   [data-theme="dark"],
   .dark {
-    --bg: oklch(0.12 0.005 240);
-    --bg-1: oklch(0.16 0.006 240);
-    --bg-2: oklch(0.2 0.007 240);
-    --bg-3: oklch(0.24 0.008 240);
-    --bg-elev: oklch(0.22 0.007 240);
-    --border: oklch(0.26 0.008 240);
-    --border-strong: oklch(0.34 0.01 240);
-    --fg: oklch(0.97 0.003 240);
-    --fg-2: oklch(0.78 0.008 240);
-    --fg-3: oklch(0.6 0.012 240);
-    --fg-muted: oklch(0.48 0.012 240);
-    --hover: oklch(0.22 0.009 240);
-    --selected: oklch(0.30 0.03 162);
-    --shadow-sm: 0 1px 0 oklch(0 0 0 / 0.4), 0 1px 2px oklch(0 0 0 / 0.3);
-    --shadow-md: 0 1px 0 oklch(0 0 0 / 0.5), 0 6px 24px oklch(0 0 0 / 0.4);
-    --shadow-lg: 0 1px 0 oklch(0 0 0 / 0.6), 0 24px 60px oklch(0 0 0 / 0.5);
-    --track-bg: oklch(0.12 0.006 240);
-    --tl-bg: oklch(0.1 0.005 240);
-    --waveform: oklch(0.78 0.16 162 / 0.85);
-    --stage-bg: oklch(0.08 0.004 240);
+    --bg: #0a0a0b;            /* ink */
+    --bg-1: #131315;          /* panel */
+    --bg-2: #1a1a1d;          /* panel2 */
+    --bg-3: #1f1f23;
+    --bg-elev: #1a1a1d;
+    --border: #27272b;        /* line */
+    --border-strong: #3f3f46;
+    --fg: #ffffff;            /* text — pure white */
+    --fg-2: #f4f4f5;          /* secondary text — near white */
+    --fg-3: #e4e4e7;          /* tertiary / labels — light */
+    --fg-muted: #d4d4d8;      /* muted / placeholder — light */
+    --hover: #1a1a1d;
+    --selected: #dfff6126;    /* lime-soft selected state */
+    --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 1px 0 rgba(0, 0, 0, 0.5), 0 6px 24px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 1px 0 rgba(0, 0, 0, 0.6), 0 24px 60px rgba(0, 0, 0, 0.5);
+    --track-bg: #0a0a0b;
+    --tl-bg: #0a0a0b;
+    --waveform: #dfff61;
+    --stage-bg: #0a0a0b;
     /* the preview "screen" itself (canvas + letterbox): black in dark */
-    --screen-bg: oklch(0 0 0);
+    --screen-bg: #000000;
 
-    /* accent (brand emerald — matches the ClipCut logo) */
-    --accent: oklch(0.7 0.15 162);
-    --accent-strong: oklch(0.63 0.16 162);
-    --accent-soft: oklch(0.7 0.15 162 / 0.2);
-    --accent-fg: oklch(0.99 0 0);
-    --accent-glow: oklch(0.7 0.15 162 / 0.45);
+    /* accent (brand lime #DFFF61 — 5AB Foundry) */
+    --accent: #dfff61;
+    --accent-strong: #c9e63f;
+    --accent-soft: #dfff6126;
+    --accent-fg: #0a0a0b;
+    --accent-glow: rgba(223, 255, 97, 0.45);
   }
 
   [data-density="compact"] {
@@ -122,47 +122,47 @@
      migrate to the new tokens. */
   :root,
   [data-theme="light"] {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 4%;
+    --background: 240 5% 97%;
+    --foreground: 240 5% 4%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 4%;
+    --card-foreground: 240 5% 4%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 4%;
-    --primary: 160 84% 39%;
-    --primary-foreground: 0 0% 100%;
+    --popover-foreground: 240 5% 4%;
+    --primary: 84 81% 34%;
+    --primary-foreground: 240 5% 4%;
     --secondary: 240 5% 96%;
     --secondary-foreground: 240 6% 10%;
     --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 46%;
+    --muted-foreground: 240 5% 45%;
     --accent-hsl: 240 5% 96%;
     --accent-foreground: 240 6% 10%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
     --input: 240 6% 90%;
-    --ring: 160 84% 39%;
-    --radius: 0.625rem;
+    --ring: 84 81% 34%;
+    --radius: 0.5rem;
   }
 
   [data-theme="dark"],
   .dark {
-    --background: 220 12% 9%;
-    --foreground: 0 0% 95%;
-    --card: 220 10% 13%;
-    --card-foreground: 0 0% 95%;
-    --popover: 220 10% 13%;
-    --popover-foreground: 0 0% 95%;
-    --primary: 158 64% 52%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 220 8% 18%;
-    --secondary-foreground: 0 0% 95%;
-    --muted: 220 8% 18%;
-    --muted-foreground: 220 8% 65%;
-    --accent-hsl: 220 8% 22%;
-    --accent-foreground: 0 0% 95%;
-    --destructive: 0 62% 50%;
+    --background: 240 5% 4%;
+    --foreground: 240 24% 97%;
+    --card: 240 5% 8%;
+    --card-foreground: 240 24% 97%;
+    --popover: 240 5% 8%;
+    --popover-foreground: 240 24% 97%;
+    --primary: 72 100% 69%;
+    --primary-foreground: 240 5% 4%;
+    --secondary: 240 5% 12%;
+    --secondary-foreground: 240 24% 97%;
+    --muted: 240 5% 12%;
+    --muted-foreground: 240 5% 65%;
+    --accent-hsl: 240 5% 16%;
+    --accent-foreground: 240 24% 97%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 95%;
-    --input: 220 8% 24%;
-    --ring: 158 64% 52%;
+    --input: 240 5% 16%;
+    --ring: 72 100% 69%;
   }
 
   html,
@@ -174,7 +174,7 @@
   }
 
   body {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
     font-size: var(--d-text);
     color: var(--fg);
     background: var(--bg);
@@ -211,6 +211,20 @@
   background: var(--fg-muted);
   background-clip: padding-box;
   border: 3px solid transparent;
+}
+
+/* ---------- interactive text: white by default, lime on hover (dark) ---------- */
+[data-theme="dark"] a,
+[data-theme="dark"] button,
+[data-theme="dark"] [role="button"],
+[data-theme="dark"] [data-clickable] {
+  transition: color 0.15s ease;
+}
+[data-theme="dark"] a:hover,
+[data-theme="dark"] button:hover:not(:disabled),
+[data-theme="dark"] [role="button"]:hover,
+[data-theme="dark"] [data-clickable]:hover {
+  color: var(--accent);
 }
 
 /* ---------- hover tooltip via [data-tip] ---------- */

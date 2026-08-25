@@ -1184,7 +1184,7 @@ export const AssetsPanel: React.FC = () => {
                           variant={backgroundCategory === cat ? "green" : "muted"}
                           className={`px-2.5 py-1 text-[10px] rounded-md transition-all ${
                             backgroundCategory === cat
-                              ? "bg-primary text-white"
+                              ? "bg-primary text-primary-foreground"
                               : "bg-background-tertiary text-text-muted hover:text-text-secondary"
                           }`}
                         >

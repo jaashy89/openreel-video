@@ -183,7 +183,7 @@ export const ProjectSwitcher: React.FC = () => {
                   variant="secondary"
                   size="sm"
                   icon={<Check className="h-4 w-4" aria-hidden />}
-                  className="bg-primary text-white hover:bg-primary-hover"
+                  className="bg-primary text-primary-foreground hover:bg-primary-hover"
                 />
               </div>
             ) : (

@@ -273,7 +273,7 @@ export const MotionTrackingSection: React.FC<MotionTrackingSectionProps> = ({
             variant="primary"
             icon={<Target size={14} />}
             onClick={handleStartTracking}
-            className="w-full py-2.5 bg-primary hover:bg-primary-hover rounded-lg text-[11px] font-medium text-white flex items-center justify-center gap-2 transition-colors"
+            className="w-full py-2.5 bg-primary hover:bg-primary-hover rounded-lg text-[11px] font-medium text-primary-foreground flex items-center justify-center gap-2 transition-colors"
           />
         </>
       )}

@@ -1173,7 +1173,7 @@ function ExportButton({
           aria-label="Export"
           disabled={exporting}
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center bg-accent px-3 py-[8px] text-[12px] font-semibold text-white transition-colors hover:bg-accent/90 disabled:opacity-60 sm:px-[18px] sm:py-[9px] sm:text-[13px]"
+          className="flex items-center bg-accent px-3 py-[8px] text-[12px] font-semibold text-accent-fg transition-colors hover:bg-accent/90 disabled:opacity-60 sm:px-[18px] sm:py-[9px] sm:text-[13px]"
         >
           {exporting ? `${progress ?? 0}%` : "Export"}
         </button>
@@ -1183,7 +1183,7 @@ function ExportButton({
           aria-expanded={open}
           disabled={exporting}
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center justify-center border-l border-white/25 bg-accent px-1.5 text-white transition-colors hover:bg-accent/90 disabled:opacity-60 sm:px-2"
+          className="flex items-center justify-center border-l border-white/25 bg-accent px-1.5 text-accent-fg transition-colors hover:bg-accent/90 disabled:opacity-60 sm:px-2"
         >
           <Icon name="chevron.down" size={12} ariaHidden />
         </button>

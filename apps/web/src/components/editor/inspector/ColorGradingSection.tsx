@@ -267,7 +267,7 @@ export const ColorGradingSection: React.FC<ColorGradingSectionProps> = ({
                     onClick={() => handleWhiteBalancePreset(preset)}
                     className={`py-1 rounded text-[9px] transition-colors ${
                       isActive
-                        ? "bg-primary text-white"
+                        ? "bg-primary text-primary-foreground"
                         : "bg-bg-2 border border-border text-fg-2 hover:text-fg"
                     }`}
                   >

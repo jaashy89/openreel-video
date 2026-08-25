@@ -73,7 +73,7 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
       <div className="flex items-start gap-3 w-full">
         <div
           className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${
-            isSelected ? "bg-primary text-white" : "bg-bg-1"
+            isSelected ? "bg-primary text-primary-foreground" : "bg-bg-1"
           }`}
         >
           <Icon size={18} />
@@ -115,7 +115,7 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
             e.stopPropagation();
             onApply();
           }}
-          className="mt-3 w-full py-1.5 text-[10px] font-medium bg-primary text-white rounded-md hover:bg-primary/90 transition-colors"
+          className="mt-3 w-full py-1.5 text-[10px] font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
         />
       )}
     </div>
@@ -391,7 +391,7 @@ export const TemplatesBrowserPanel: React.FC<TemplatesBrowserPanelProps> = ({
           variant={selectedCategory === "all" ? "green" : "muted"}
           className={`shrink-0 px-3 py-1.5 rounded-lg text-[10px] whitespace-nowrap transition-colors ${
             selectedCategory === "all"
-              ? "bg-primary text-white font-medium"
+              ? "bg-primary text-primary-foreground font-medium"
               : "bg-bg-2 text-fg-2 hover:text-fg"
           }`}
         >
@@ -410,7 +410,7 @@ export const TemplatesBrowserPanel: React.FC<TemplatesBrowserPanelProps> = ({
               variant={selectedCategory === category.id ? "green" : "muted"}
               className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] whitespace-nowrap transition-colors ${
                 selectedCategory === category.id
-                  ? "bg-primary text-white font-medium"
+                  ? "bg-primary text-primary-foreground font-medium"
                   : "bg-bg-2 text-fg-2 hover:text-fg"
               }`}
             >

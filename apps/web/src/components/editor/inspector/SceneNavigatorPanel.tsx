@@ -43,7 +43,7 @@ export const SceneNavigatorPanel: React.FC<SceneNavigatorPanelProps> = ({
           label: "Full Timeline",
           startTime: 0,
           endTime: duration,
-          color: "#10b981",
+          color: "#dfff61",
         },
       ];
     }
@@ -70,7 +70,7 @@ export const SceneNavigatorPanel: React.FC<SceneNavigatorPanelProps> = ({
         label: "Intro",
         startTime: 0,
         endTime: sortedMarkers[0].time,
-        color: "#10b981",
+        color: "#dfff61",
       });
     }
 
@@ -104,7 +104,7 @@ export const SceneNavigatorPanel: React.FC<SceneNavigatorPanelProps> = ({
   const handleAddScene = useCallback(() => {
     const bridge = getPlaybackBridge();
     const currentTime = bridge.getCurrentTime();
-    addMarker(currentTime, `Scene ${markers.length + 1}`, "#10b981");
+    addMarker(currentTime, `Scene ${markers.length + 1}`, "#dfff61");
   }, [addMarker, markers.length]);
 
   const formatTime = (seconds: number): string => {
@@ -171,7 +171,7 @@ export const SceneNavigatorPanel: React.FC<SceneNavigatorPanelProps> = ({
             variant="primary"
             icon={<Plus size={10} />}
             onClick={handleAddScene}
-            className="flex items-center gap-1 px-2 py-1 bg-primary hover:bg-primary/80 text-white rounded text-[10px] font-medium transition-colors"
+            className="flex items-center gap-1 px-2 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded text-[10px] font-medium transition-colors"
           >
             Add
           </Button>
@@ -202,7 +202,7 @@ export const SceneNavigatorPanel: React.FC<SceneNavigatorPanelProps> = ({
                   variant={isActive ? "green" : "muted"}
                   className={`group relative flex items-center gap-1 px-2 py-1 rounded transition-all ${
                     isActive
-                      ? "bg-primary text-white"
+                      ? "bg-primary text-primary-foreground"
                       : "bg-bg-2 hover:bg-bg-1 text-fg-2 hover:text-fg"
                   }`}
                 >
@@ -234,8 +234,8 @@ export const SceneNavigatorPanel: React.FC<SceneNavigatorPanelProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 p-2 bg-gradient-to-r from-emerald-500/20 to-teal-500/20 rounded-lg border border-emerald-500/30">
-        <Layers size={16} className="text-emerald-500" />
+      <div className="flex items-center gap-2 p-2 bg-gradient-to-r from-lime-500/20 to-teal-500/20 rounded-lg border border-lime-500/30">
+        <Layers size={16} className="text-lime-500" />
         <div className="flex flex-col gap-0.5">
           <span className="text-[11px] font-medium text-fg">
             Scene Navigator
@@ -261,7 +261,7 @@ export const SceneNavigatorPanel: React.FC<SceneNavigatorPanelProps> = ({
           variant="primary"
           icon={<Plus size={10} />}
           onClick={handleAddScene}
-          className="flex items-center gap-1 px-2 py-1 bg-primary hover:bg-primary/80 text-white rounded text-[10px] font-medium transition-colors"
+          className="flex items-center gap-1 px-2 py-1 bg-primary hover:bg-primary/80 text-primary-foreground rounded text-[10px] font-medium transition-colors"
         >
           Add Scene
         </Button>
@@ -290,7 +290,7 @@ export const SceneNavigatorPanel: React.FC<SceneNavigatorPanelProps> = ({
               <div
                 className={`flex-shrink-0 w-6 h-6 rounded flex items-center justify-center text-[10px] font-medium ${
                   isActive
-                    ? "bg-primary text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-bg-2 text-fg-3"
                 }`}
               >

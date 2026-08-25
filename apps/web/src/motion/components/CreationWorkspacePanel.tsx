@@ -46,7 +46,7 @@ const STATUS_META: Record<
   CreationRenderStatus,
   { readonly label: string; readonly className: string }
 > = {
-  ready: { label: "Renderable", className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" },
+  ready: { label: "Renderable", className: "border-lime-500/30 bg-lime-500/10 text-lime-300" },
   partial: { label: "Partial", className: "border-amber-500/30 bg-amber-500/10 text-amber-300" },
   unbound: { label: "Unbound", className: "border-slate-500/30 bg-white/5 text-fg-3" },
   "missing-composition": { label: "Missing comp", className: "border-red-500/30 bg-red-500/10 text-red-300" },
@@ -650,7 +650,7 @@ function RigRow({ rig }: { rig: CreationWorkspaceRigSummary }): JSX.Element {
           label={`${rig.renderedPartCount}/${rig.partCount}`}
           className={
             rig.renderedPartCount === rig.partCount
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+              ? "border-lime-500/30 bg-lime-500/10 text-lime-300"
               : "border-amber-500/30 bg-amber-500/10 text-amber-300"
           }
         />
@@ -710,7 +710,7 @@ function AnimationClipCard({
           label={`${clip.renderedTrackCount}/${clip.trackCount} synced`}
           className={
             clip.renderedTrackCount === clip.trackCount
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+              ? "border-lime-500/30 bg-lime-500/10 text-lime-300"
               : "border-amber-500/30 bg-amber-500/10 text-amber-300"
           }
         />
@@ -740,7 +740,7 @@ function AnimationClipCard({
             <span
               className={`mt-0.5 h-2 w-2 rounded-full ${
                 track.rendered
-                  ? "bg-emerald-400"
+                  ? "bg-lime-400"
                   : track.targetKind === "missing"
                     ? "bg-red-400"
                     : "bg-amber-300"
@@ -886,7 +886,7 @@ function ObjectRow({
         selected ? "bg-accent-soft text-accent" : "hover:bg-hover"
       }`}
     >
-      <span className={`h-2 w-2 shrink-0 rounded-full ${object.rendered ? "bg-emerald-400" : "bg-fg-muted"}`} />
+      <span className={`h-2 w-2 shrink-0 rounded-full ${object.rendered ? "bg-lime-400" : "bg-fg-muted"}`} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate font-medium text-fg-2">{object.name}</span>
@@ -897,7 +897,7 @@ function ObjectRow({
           {object.materialId ? ` · ${object.materialId}` : " · no material"}
         </div>
       </div>
-      {object.rendered ? <Link2 size={12} className="shrink-0 text-emerald-300" /> : null}
+      {object.rendered ? <Link2 size={12} className="shrink-0 text-lime-300" /> : null}
     </Button>
   );
 }

@@ -138,7 +138,7 @@ export function createMotionLayerOfType(
             object: heroObject,
             material: {
               kind: "physical",
-              color: "#10b981",
+              color: "#dfff61",
               metalness: 0.1,
               roughness: 0.4,
             },

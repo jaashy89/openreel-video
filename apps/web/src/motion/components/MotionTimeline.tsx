@@ -265,7 +265,7 @@ const TRACK_COLOR: Record<MotionLayerType, string> = {
 };
 
 const BAR_COLOR: Record<MotionLayerType, string> = {
-  text: "#34d399",
+  text: "#dfff61",
   shape: "#e8a44a",
   image: "#6a9bd8",
   video: "#6a9bd8",
@@ -273,12 +273,12 @@ const BAR_COLOR: Record<MotionLayerType, string> = {
   null: "#14b8a6",
   composition: "#6a9bd8",
   adjustment: "#e8a44a",
-  particle: "#34d399",
+  particle: "#dfff61",
   scene3d: "#6a9bd8",
 };
 
 const BAR_LABEL_COLOR: Record<MotionLayerType, string> = {
-  text: "#065f46",
+  text: "#0a0a0b",
   shape: "#7a4a10",
   image: "#2a4a7a",
   video: "#2a4a7a",
@@ -286,7 +286,7 @@ const BAR_LABEL_COLOR: Record<MotionLayerType, string> = {
   null: "#0f766e",
   composition: "#2a4a7a",
   adjustment: "#7a4a10",
-  particle: "#065f46",
+  particle: "#0a0a0b",
   scene3d: "#2a4a7a",
 };
 
@@ -309,7 +309,7 @@ const motionPropertyLaneColor = (property: string): string => {
   if (property.includes("position")) return "#6a9bd8";
   if (property.includes("scale")) return "#e8a44a";
   if (property.includes("rotation")) return "#14b8a6";
-  if (property.includes("opacity")) return "#34d399";
+  if (property.includes("opacity")) return "#dfff61";
   if (property.includes("anchor")) return "#6a9bd8";
   return PROPERTY_LANE_COLOR_FALLBACK;
 };

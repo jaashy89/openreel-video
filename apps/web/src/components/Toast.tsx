@@ -24,15 +24,15 @@ const THEME_CONFIG: Record<
   success: {
     light: {
       bg: "bg-bg-1",
-      border: "border-emerald-200",
-      icon: "text-emerald-600",
-      progress: "bg-emerald-500",
+      border: "border-lime-200",
+      icon: "text-lime-600",
+      progress: "bg-lime-500",
     },
     dark: {
       bg: "bg-zinc-900/95",
-      border: "border-emerald-500/30",
-      icon: "text-emerald-400",
-      progress: "bg-emerald-500",
+      border: "border-lime-500/30",
+      icon: "text-lime-400",
+      progress: "bg-lime-500",
     },
   },
   error: {

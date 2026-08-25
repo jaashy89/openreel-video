@@ -19,7 +19,7 @@ const baseLayer = {
       id: "o1",
       name: "Object 1",
       object: { kind: "rounded-box" },
-      material: { color: "#10b981" },
+      material: { color: "#dfff61" },
       transform3d: {},
     },
   ],
