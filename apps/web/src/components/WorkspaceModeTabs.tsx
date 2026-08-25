@@ -39,7 +39,7 @@ export function WorkspaceModeTabs({
             aria-label={accessibleLabels?.[mode.id]}
             aria-selected={isActive}
             onClick={() => onSelectMode(mode.id)}
-            className={`rounded-[7px] px-3 sm:px-4 py-[7px] text-[13px] transition-colors whitespace-nowrap ${
+            className={`rounded-[7px] px-2.5 py-[6px] text-[12px] transition-colors whitespace-nowrap sm:px-4 sm:py-[7px] sm:text-[13px] ${
               isActive
                 ? "bg-bg-1 text-fg font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.12)]"
                 : "bg-transparent text-fg-3 font-medium hover:text-fg-2"

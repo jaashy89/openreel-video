@@ -777,8 +777,8 @@ export function MotionCreatorShell({
       data-testid="motion-creator-shell"
       className={`flex ${embedded ? "h-full w-full" : "h-screen w-screen"} flex-col overflow-hidden bg-bg font-sans text-fg`}
     >
-      <header className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-[18px] gap-y-1.5 border-b border-border bg-bg-1 px-[18px] py-1.5 lg:py-0">
-        <div className="flex min-w-0 shrink-0 items-center gap-[18px]">
+      <header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-bg-1 px-2.5 py-1.5 sm:min-h-[60px] sm:gap-x-[18px] sm:px-[18px] sm:py-0">
+        <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-[18px]">
           {!embedded ? (
             <WorkspaceModeTabs
               activeMode="motion"
@@ -792,13 +792,7 @@ export function MotionCreatorShell({
           ) : null}
         </div>
 
-        <div className="pointer-events-none order-3 flex min-w-0 basis-full items-center justify-center lg:order-none lg:flex-1 lg:basis-auto">
-          <div className="pointer-events-auto">
-            <SceneSwitcher composition={composition} />
-          </div>
-        </div>
-
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <MotionHeaderIconButton
             icon="arrow.uturn.backward"
             label="Undo"
@@ -811,13 +805,17 @@ export function MotionCreatorShell({
             disabled={!canRedo || isExportingScene}
             onClick={redoMotionEdit}
           />
-          <div className="mx-1 h-5 w-px bg-border" />
+          <div className="mx-0.5 h-5 w-px bg-border sm:mx-1" />
           <ExportButton
             exporting={isExportingScene}
             progress={exportProgress}
             onExport={exportCurrentScene}
             onUseInEditor={useInEditor}
           />
+        </div>
+
+        <div className="order-3 flex min-w-0 basis-full items-center justify-center sm:order-none sm:flex-1 sm:basis-auto">
+          <SceneSwitcher composition={composition} />
         </div>
       </header>
 
@@ -1175,7 +1173,7 @@ function ExportButton({
           aria-label="Export"
           disabled={exporting}
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center bg-accent px-[18px] py-[9px] text-[13px] font-semibold text-white transition-colors hover:bg-accent/90 disabled:opacity-60"
+          className="flex items-center bg-accent px-3 py-[8px] text-[12px] font-semibold text-white transition-colors hover:bg-accent/90 disabled:opacity-60 sm:px-[18px] sm:py-[9px] sm:text-[13px]"
         >
           {exporting ? `${progress ?? 0}%` : "Export"}
         </button>
@@ -1185,7 +1183,7 @@ function ExportButton({
           aria-expanded={open}
           disabled={exporting}
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center justify-center border-l border-white/25 bg-accent px-2 text-white transition-colors hover:bg-accent/90 disabled:opacity-60"
+          className="flex items-center justify-center border-l border-white/25 bg-accent px-1.5 text-white transition-colors hover:bg-accent/90 disabled:opacity-60 sm:px-2"
         >
           <Icon name="chevron.down" size={12} ariaHidden />
         </button>
@@ -1346,7 +1344,7 @@ function SceneSwitcher({
         size="sm"
         endContent={<Icon name="chevron.down" size={15} ariaHidden className="shrink-0 text-fg-muted" />}
         onClick={() => setOpen((value) => !value)}
-        className="max-w-[260px]"
+        className="max-w-[120px] sm:max-w-[260px]"
       />
 
       {open ? (
