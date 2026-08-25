@@ -415,7 +415,7 @@ export const Toolbar: React.FC = () => {
   ];
 
   return (
-    <header className="h-[60px] flex items-center gap-2 sm:gap-[18px] px-2.5 sm:px-[18px] bg-bg-1 border-b border-border shrink-0 z-30 relative">
+    <header className="min-h-[60px] flex flex-wrap items-center gap-2 sm:gap-[18px] px-2.5 sm:px-[18px] py-1.5 sm:py-0 bg-bg-1 border-b border-border shrink-0 z-30 relative">
       {/* ─── Left: mode switch ────────────────────────────────── */}
       <WorkspaceModeTabs
         activeMode="video"
@@ -424,7 +424,7 @@ export const Toolbar: React.FC = () => {
       />
 
       {/* ─── Center: project name ─────────────────────────────── */}
-      <div className="flex flex-1 min-w-0 items-center justify-center gap-1.5">
+      <div className="flex flex-1 min-w-0 items-center justify-center gap-1.5 order-3 w-full sm:order-none sm:w-auto">
         <ToolcraftTextInputControl
           label="Project name"
           isLabelHidden
@@ -445,7 +445,7 @@ export const Toolbar: React.FC = () => {
       </div>
 
       {/* ─── Right: export only ───────────────────────────────── */}
-      <div className="flex items-center justify-end shrink-0">
+      <div className="flex items-center justify-end shrink-0 ml-auto">
         {/* Export */}
         {exportState.isExporting ? (
           <button

@@ -777,7 +777,7 @@ export function MotionCreatorShell({
       data-testid="motion-creator-shell"
       className={`flex ${embedded ? "h-full w-full" : "h-screen w-screen"} flex-col overflow-hidden bg-bg font-sans text-fg`}
     >
-      <header className="flex h-[60px] shrink-0 items-center gap-[18px] border-b border-border bg-bg-1 px-[18px]">
+      <header className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-[18px] gap-y-1.5 border-b border-border bg-bg-1 px-[18px] py-1.5 lg:py-0">
         <div className="flex min-w-0 shrink-0 items-center gap-[18px]">
           {!embedded ? (
             <WorkspaceModeTabs
@@ -792,7 +792,7 @@ export function MotionCreatorShell({
           ) : null}
         </div>
 
-        <div className="pointer-events-none hidden min-w-0 flex-1 items-center justify-center lg:flex">
+        <div className="pointer-events-none order-3 flex min-w-0 w-full flex-1 items-center justify-center lg:order-none lg:w-auto">
           <div className="pointer-events-auto">
             <SceneSwitcher composition={composition} />
           </div>
