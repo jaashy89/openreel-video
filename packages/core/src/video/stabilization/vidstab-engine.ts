@@ -23,8 +23,8 @@ type FFmpegInstance = {
 };
 
 const VIDSTAB_CORE_CDN = {
-  mt: "https://mediashares.clipcut.bitbyte24.com/ffmpeg-vidstab/mt",
-  st: "https://mediashares.clipcut.bitbyte24.com/ffmpeg-vidstab/st",
+  mt: "https://mediashares.clipcut.5ab.org/ffmpeg-vidstab/mt",
+  st: "https://mediashares.clipcut.5ab.org/ffmpeg-vidstab/st",
 };
 
 export type VidstabProgress = {

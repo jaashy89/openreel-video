@@ -10,15 +10,15 @@ const isDev = import.meta.env.DEV;
 /** ClipCut cloud services */
 export const OPENREEL_CLOUD_URL = isDev
   ? "http://localhost:8787"
-  : "https://api.clipcut.bitbyte24.com";
+  : "https://api.clipcut.5ab.org";
 
 /** ClipCut transcription / TTS service */
 export const OPENREEL_TTS_URL =
   import.meta.env.VITE_OPENREEL_TTS_URL ||
-  (isDev ? "http://127.0.0.1:18000" : "https://cloud.clipcut.bitbyte24.com");
+  (isDev ? "http://127.0.0.1:18000" : "https://cloud.clipcut.5ab.org");
 
 /** ClipCut transcription service (GPU) */
-export const OPENREEL_TRANSCRIBE_URL = "https://cloud.clipcut.bitbyte24.com";
+export const OPENREEL_TRANSCRIBE_URL = "https://cloud.clipcut.5ab.org";
 
 /**
  * Third-party API base URLs.

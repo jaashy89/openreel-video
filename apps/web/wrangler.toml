@@ -5,8 +5,8 @@ pages_build_output_dir = "dist"
 # Cloudflare Pages configuration for ClipCut video editor
 # This app requires special headers for SharedArrayBuffer (used by FFmpeg.wasm)
 # Custom domains:
-# - app.clipcut.bitbyte24.com opens the standard video editor flow
-# - motion.clipcut.bitbyte24.com opens the Motion Creator surface by hostname detection
+# - app.clipcut.5ab.org opens the standard video editor flow
+# - motion.clipcut.5ab.org opens the Motion Creator surface by hostname detection
 
 [env.production]
 name = "clipcut"

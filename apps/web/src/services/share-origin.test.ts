@@ -11,11 +11,11 @@ describe("shareBaseOrigin", () => {
   it("uses publicOrigin on desktop for share + deep links", () => {
     (window as unknown as { openreel: unknown }).openreel = {
       platform: "desktop",
-      publicOrigin: "https://app.clipcut.bitbyte24.com",
+      publicOrigin: "https://app.clipcut.5ab.org",
     };
-    expect(shareBaseOrigin()).toBe("https://app.clipcut.bitbyte24.com");
-    expect(generateShareableLink("share")).toMatch(/^https:\/\/app\.clipcut\.bitbyte24\.com#\//);
-    expect(getSharePageUrl("x")).toBe("https://app.clipcut.bitbyte24.com#/share/x");
+    expect(shareBaseOrigin()).toBe("https://app.clipcut.5ab.org");
+    expect(generateShareableLink("share")).toMatch(/^https:\/\/app\.clipcut\.5ab\.org#\//);
+    expect(getSharePageUrl("x")).toBe("https://app.clipcut.5ab.org#/share/x");
   });
 
   it("uses window.location origin+pathname on web", () => {

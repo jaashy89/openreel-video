@@ -76,7 +76,7 @@ export const AiTab: React.FC<AiTabProps> = ({
   isApplyingSelectedClipEffect,
 }) => {
   const gpuClipMedia = asGpuClipMedia(clipType);
-  // On desktop the local transcription endpoint (cloud.clipcut.bitbyte24.com) is
+  // On desktop the local transcription endpoint (cloud.clipcut.5ab.org) is
   // CORS-blocked from app://clipcut, so generation is done via the GPU
   // "Auto Captions" tile in Cloud GPU Tools instead.
   const isDesktop = isDesktopGpuAvailable();

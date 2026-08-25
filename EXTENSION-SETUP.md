@@ -2,7 +2,7 @@
 
 ## Goal
 
-When a user clicks "Edit in ClipCut" in the extension, the recorded video blob (stored in IndexedDB) is automatically loaded into the ClipCut editor at `https://clipcut.bitbyte24.com/#/editor` — no download/upload needed.
+When a user clicks "Edit in ClipCut" in the extension, the recorded video blob (stored in IndexedDB) is automatically loaded into the ClipCut editor at `https://clipcut.5ab.org/#/editor` — no download/upload needed.
 
 ## Architecture
 
@@ -42,7 +42,7 @@ Extension Popup          Background SW         Content Script         Editor Pag
   },
   "content_scripts": [
     {
-      "matches": ["https://clipcut.bitbyte24.com/*"],
+      "matches": ["https://clipcut.5ab.org/*"],
       "js": ["content-script.js"],
       "run_at": "document_start"
     }
@@ -63,7 +63,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         // 1. Open the editor tab
         const editorTab = await chrome.tabs.create({
-          url: 'https://clipcut.bitbyte24.com/#/editor',
+          url: 'https://clipcut.5ab.org/#/editor',
         });
 
         // 2. Wait for the tab to finish loading
