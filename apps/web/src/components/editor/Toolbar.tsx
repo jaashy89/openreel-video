@@ -424,7 +424,7 @@ export const Toolbar: React.FC = () => {
       />
 
       {/* ─── Center: project name ─────────────────────────────── */}
-      <div className="flex flex-1 min-w-0 items-center justify-center gap-1.5 order-3 w-full sm:order-none sm:w-auto">
+      <div className="flex min-w-0 items-center justify-center gap-1.5 order-3 basis-full sm:order-none sm:flex-1 sm:basis-auto">
         <ToolcraftTextInputControl
           label="Project name"
           isLabelHidden

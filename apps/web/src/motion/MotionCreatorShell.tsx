@@ -792,7 +792,7 @@ export function MotionCreatorShell({
           ) : null}
         </div>
 
-        <div className="pointer-events-none order-3 flex min-w-0 w-full flex-1 items-center justify-center lg:order-none lg:w-auto">
+        <div className="pointer-events-none order-3 flex min-w-0 basis-full items-center justify-center lg:order-none lg:flex-1 lg:basis-auto">
           <div className="pointer-events-auto">
             <SceneSwitcher composition={composition} />
           </div>
