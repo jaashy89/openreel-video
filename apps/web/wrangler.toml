@@ -1,15 +1,15 @@
-name = "openreel"
+name = "clipcut"
 compatibility_date = "2024-01-01"
 pages_build_output_dir = "dist"
 
-# Cloudflare Pages configuration for OpenReel video editor
+# Cloudflare Pages configuration for ClipCut video editor
 # This app requires special headers for SharedArrayBuffer (used by FFmpeg.wasm)
 # Custom domains:
-# - app.openreel.video opens the standard video editor flow
-# - motion.openreel.video opens the Motion Creator surface by hostname detection
+# - app.clipcut.bitbyte24.com opens the standard video editor flow
+# - motion.clipcut.bitbyte24.com opens the Motion Creator surface by hostname detection
 
 [env.production]
-name = "openreel"
+name = "clipcut"
 
 [env.preview]
-name = "openreel-preview"
+name = "clipcut-preview"

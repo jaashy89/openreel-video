@@ -14,7 +14,7 @@ function json(status: number, body: unknown): Response {
 const baseConfig: Omit<GpuRunnerConfig, "fetchFn"> = {
   gpuBaseUrl: "https://gpu.test",
   brokerBaseUrl: "https://broker.test",
-  bundleId: "com.openreel.video",
+  bundleId: "com.clipcut.video",
   instanceId: "srv-1",
   pollIntervalMs: 1,
   sleep: async () => {},

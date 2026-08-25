@@ -1,6 +1,6 @@
 import type { AiCloudJobCreated, AiCloudJobStatusResponse } from "@openreel/core";
 
-const BUNDLE_ID = "com.openreel.video";
+const BUNDLE_ID = "com.clipcut.video";
 const INSTANCE_ID_STORAGE_KEY = "openreel.gpu.instanceId";
 const REFRESH_LEEWAY_SECONDS = 60;
 
@@ -10,12 +10,12 @@ function trimTrailingSlash(value: string): string {
 
 function brokerBaseUrl(): string {
   const fromEnv = import.meta.env?.VITE_OPENREEL_AUTH_BROKER_BASE_URL as string | undefined;
-  return trimTrailingSlash(fromEnv && fromEnv.length > 0 ? fromEnv : "https://api.openreel.video");
+  return trimTrailingSlash(fromEnv && fromEnv.length > 0 ? fromEnv : "https://api.clipcut.bitbyte24.com");
 }
 
 function gpuBaseUrl(): string {
   const fromEnv = import.meta.env?.VITE_OPENREEL_GPU_BASE_URL as string | undefined;
-  return trimTrailingSlash(fromEnv && fromEnv.length > 0 ? fromEnv : "https://ai.openreel.video");
+  return trimTrailingSlash(fromEnv && fromEnv.length > 0 ? fromEnv : "https://ai.clipcut.bitbyte24.com");
 }
 
 function nowSeconds(): number {

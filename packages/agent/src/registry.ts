@@ -31912,7 +31912,7 @@ export function toCapabilityDoc(): string {
     arr.push(t);
     byDomain.set(t.domain, arr);
   }
-  let out = "# OpenReel Agent Tools\n";
+  let out = "# ClipCut Agent Tools\n";
   for (const [domain, tools] of byDomain) {
     out += `\n## ${domain}\n`;
     for (const t of tools) {

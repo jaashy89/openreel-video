@@ -43,7 +43,7 @@
   "bugs": {
     "url": "https://github.com/Augani/openreel-video/issues"
   },
-  "homepage": "https://openreel.video",
+  "homepage": "https://clipcut.bitbyte24.com",
   "engines": {
     "node": ">=18.0.0",
     "pnpm": ">=8.0.0"

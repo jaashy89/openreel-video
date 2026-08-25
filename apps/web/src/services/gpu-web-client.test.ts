@@ -34,7 +34,7 @@ function makeClient(tokenProvider: ReturnType<typeof stubTokenProvider>): WebGpu
   return new WebGpuJobClient({
     gpuBaseUrl: "https://gpu",
     brokerBaseUrl: "https://broker",
-    bundleId: "com.openreel.video",
+    bundleId: "com.clipcut.video",
     tokenProvider,
   });
 }
@@ -84,13 +84,13 @@ describe("WebGpuTokenProvider", () => {
       .mockResolvedValueOnce(jsonRes({ token: "tok", exp }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const tp = new WebGpuTokenProvider("https://broker", "com.openreel.video", "inst-1");
+    const tp = new WebGpuTokenProvider("https://broker", "com.clipcut.video", "inst-1");
     expect(await tp.getToken()).toBe("tok");
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     const challengeBody = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(challengeBody).toEqual({ platform: "desktop", instanceId: "inst-1" });
-    expect(fetchMock.mock.calls[0][1].headers["X-Bundle-ID"]).toBe("com.openreel.video");
+    expect(fetchMock.mock.calls[0][1].headers["X-Bundle-ID"]).toBe("com.clipcut.video");
 
     expect(await tp.getToken()).toBe("tok");
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -137,7 +137,7 @@ describe("WebGpuJobClient", () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toEqual({ request: { kind: "upscale", params: { a: 1 } }, mediaKey: "jobs/x", mediaFilename: "in.mp4" });
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer tok");
-    expect(fetchMock.mock.calls[0][1].headers["X-Bundle-ID"]).toBe("com.openreel.video");
+    expect(fetchMock.mock.calls[0][1].headers["X-Bundle-ID"]).toBe("com.clipcut.video");
   });
 
   it("throws retryable GpuRequestError on 503 queue full", async () => {

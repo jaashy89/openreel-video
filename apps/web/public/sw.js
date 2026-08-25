@@ -1,5 +1,5 @@
 /**
- * OpenReel Service Worker
+ * ClipCut Service Worker
  *
  * Handles offline functionality by caching application assets.
  * Implements a cache-first strategy for static assets and network-first for API calls.

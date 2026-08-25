@@ -1,8 +1,8 @@
-# Chrome Extension → OpenReel Editor Bridge
+# Chrome Extension → ClipCut Editor Bridge
 
 ## Goal
 
-When a user clicks "Edit in OpenReel" in the extension, the recorded video blob (stored in IndexedDB) is automatically loaded into the OpenReel editor at `https://clipcut.bitbyte24.com/#/editor` — no download/upload needed.
+When a user clicks "Edit in ClipCut" in the extension, the recorded video blob (stored in IndexedDB) is automatically loaded into the ClipCut editor at `https://clipcut.bitbyte24.com/#/editor` — no download/upload needed.
 
 ## Architecture
 

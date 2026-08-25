@@ -170,7 +170,7 @@ export const SharePage: React.FC<SharePageProps> = ({ shareId }) => {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-4xl mx-auto px-6 py-12 space-y-8">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
         <div className="text-center space-y-2">
           <Text type="body" color="primary" weight="bold" className="text-2xl text-text-primary">
             {shareInfo?.filename || "Shared Video"}
@@ -193,7 +193,7 @@ export const SharePage: React.FC<SharePageProps> = ({ shareId }) => {
           </video>
         </div>
 
-        <div className="flex items-center justify-center gap-4">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
           <Button
             label="Download"
             icon={<Download size={18} aria-hidden />}

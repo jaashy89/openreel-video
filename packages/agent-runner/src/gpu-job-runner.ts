@@ -100,7 +100,7 @@ interface GpuJobStatus {
 
 /**
  * Builds a JobRunner that delegates the agent's runJob calls (export, transcribe,
- * upscale, remove-background, …) to the GPU worker at `ai.openreel.video`,
+ * upscale, remove-background, …) to the GPU worker at `ai.clipcut.bitbyte24.com`,
  * authorized by the broker. Submits the job, polls to a terminal state, and
  * returns the job reference / manifest. Requires live GPU + broker infra.
  */

@@ -61,7 +61,7 @@ const FORMAT_OPTIONS: FormatOption[] = [
   },
 ];
 
-const OpenReelLogo: React.FC<{ className?: string }> = ({ className = "" }) => (
+const ClipCutLogo: React.FC<{ className?: string }> = ({ className = "" }) => (
   <svg
     viewBox="0 0 490 490"
     fill="none"
@@ -243,34 +243,34 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-background overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-background overflow-y-auto overflow-x-hidden">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(34,197,94,0.05),transparent_60%)]" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,rgba(34,197,94,0.03),transparent_50%)]" />
 
-      <div className="relative h-full flex flex-col items-center justify-center px-6">
+      <div className="relative min-h-full flex flex-col items-center justify-center px-4 sm:px-6 py-8">
         <div className="w-full max-w-3xl">
-          <div className="flex flex-col items-center text-center mb-12">
+          <div className="flex flex-col items-center text-center mb-8 sm:mb-12">
             <div className="flex items-center gap-3 mb-6">
               <div className="w-12 h-12 text-primary">
-                <OpenReelLogo className="w-full h-full" />
+                <ClipCutLogo className="w-full h-full" />
               </div>
               <Text type="body" color="primary" weight="semibold" className="text-xl text-text-primary tracking-tight">
                 ClipCut
               </Text>
             </div>
 
-            <Text type="body" color="primary" weight="bold" className="text-4xl sm:text-5xl text-text-primary tracking-tight mb-3">
+            <Text type="body" color="primary" weight="bold" className="text-3xl sm:text-5xl text-text-primary tracking-tight mb-3">
               From idea to export.
             </Text>
-            <Text type="supporting" color="secondary" className="text-xl text-text-secondary mb-8">
+            <Text type="supporting" color="secondary" className="text-lg sm:text-xl text-text-secondary mb-8">
               In your browser.
             </Text>
-            <Text type="supporting" color="secondary" className="text-base text-text-muted max-w-md">
+            <Text type="supporting" color="secondary" className="text-sm sm:text-base text-text-muted max-w-md">
               Pick a format and start creating. You can change this anytime.
             </Text>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 mb-10">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
             {FORMAT_OPTIONS.map((option) => {
               const Icon = option.icon;
               const isHovered = hoveredFormat === option.id;

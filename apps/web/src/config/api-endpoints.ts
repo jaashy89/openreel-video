@@ -7,18 +7,18 @@
 
 const isDev = import.meta.env.DEV;
 
-/** OpenReel cloud services */
+/** ClipCut cloud services */
 export const OPENREEL_CLOUD_URL = isDev
   ? "http://localhost:8787"
-  : "https://api.openreel.video";
+  : "https://api.clipcut.bitbyte24.com";
 
-/** OpenReel transcription / TTS service */
+/** ClipCut transcription / TTS service */
 export const OPENREEL_TTS_URL =
   import.meta.env.VITE_OPENREEL_TTS_URL ||
-  (isDev ? "http://127.0.0.1:18000" : "https://cloud.openreel.video");
+  (isDev ? "http://127.0.0.1:18000" : "https://cloud.clipcut.bitbyte24.com");
 
-/** OpenReel transcription service (GPU) */
-export const OPENREEL_TRANSCRIBE_URL = "https://cloud.openreel.video";
+/** ClipCut transcription service (GPU) */
+export const OPENREEL_TRANSCRIBE_URL = "https://cloud.clipcut.bitbyte24.com";
 
 /**
  * Third-party API base URLs.
