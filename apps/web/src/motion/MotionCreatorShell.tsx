@@ -29,6 +29,7 @@ import { ToolcraftClickableCard, ToolcraftText } from "@openreel/ui";
 import { WorkspaceModeTabs } from "../components/WorkspaceModeTabs";
 import { Icon } from "@/icons/Icon";
 import { useRouter } from "../hooks/use-router";
+import { useIsMobile } from "../hooks/useIsMobile";
 import { useProjectStore } from "../stores/project-store";
 import { toast } from "../stores/notification-store";
 import { useUIStore } from "../stores/ui-store";
@@ -282,6 +283,7 @@ export function MotionCreatorShell({
   const leftPanelWidthRef = useRef(leftPanelWidth);
   const rightPanelWidthRef = useRef(rightPanelWidth);
   const timelineHeightRef = useRef(timelineHeight);
+  const isMobile = useIsMobile();
   const { navigate } = useRouter();
   const leftTab = useMotionStore((state) => state.leftTab);
   const setLeftTab = useMotionStore((state) => state.setLeftTab);
@@ -649,9 +651,14 @@ export function MotionCreatorShell({
     [],
   );
 
-  const layoutStyle: CSSProperties = {
-    gridTemplateColumns: `${leftPanelWidth}px ${RESIZE_HANDLE_WIDTH}px minmax(0, 1fr) ${RESIZE_HANDLE_WIDTH}px ${rightPanelWidth}px`,
-  };
+  const layoutStyle: CSSProperties = isMobile
+    ? {
+        gridTemplateColumns: `${leftPanelWidth}px ${RESIZE_HANDLE_WIDTH}px minmax(${MIN_STAGE_WIDTH}px, 1fr) ${RESIZE_HANDLE_WIDTH}px ${rightPanelWidth}px`,
+        minWidth: `${leftPanelWidth + RESIZE_HANDLE_WIDTH + MIN_STAGE_WIDTH + RESIZE_HANDLE_WIDTH + rightPanelWidth}px`,
+      }
+    : {
+        gridTemplateColumns: `${leftPanelWidth}px ${RESIZE_HANDLE_WIDTH}px minmax(0, 1fr) ${RESIZE_HANDLE_WIDTH}px ${rightPanelWidth}px`,
+      };
 
   const revealInspectorGroup = useCallback(
     (group: InspectorGroupDef) => {
@@ -817,7 +824,11 @@ export function MotionCreatorShell({
       <div className="flex min-h-0 flex-1">
         <MotionToolRail />
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg p-2.5">
+        <div
+          className={`flex min-h-0 min-w-0 flex-1 flex-col bg-bg p-2.5 ${
+            isMobile ? "overflow-x-auto" : ""
+          }`}
+        >
           <div
             ref={layoutRef}
             data-testid="motion-creator-layout"

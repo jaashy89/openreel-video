@@ -439,8 +439,7 @@ export const Toolbar: React.FC = () => {
               (e.currentTarget as HTMLElement).blur();
             }
           }}
-          width={Math.min(Math.max(projectNameDraft.length, 6) * 8 + 40, 220)}
-          className="max-w-[220px] bg-transparent border-0 text-center font-medium text-[14px] tracking-tight text-fg-2 px-2 py-0.5 rounded-md min-w-[60px] focus:bg-bg-2 focus:outline-none"
+          className="w-full max-w-[110px] sm:max-w-[220px] bg-transparent border-0 text-center font-medium text-[14px] tracking-tight text-fg-2 px-2 py-0.5 rounded-md min-w-0 focus:bg-bg-2 focus:outline-none truncate"
         />
         <ProjectSwitcher />
       </div>
