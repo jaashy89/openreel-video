@@ -63,7 +63,7 @@ describe("source brand action", () => {
     apply();
     await waitFor(() => expect(state().getTextClip(titles[0].id)?.style.fontFamily).toBe("Fraunces"));
     for (const clip of titles.slice(0, 2)) {
-      expect(state().getTextClip(clip.id)).toEqual({ ...clip, style: { ...clip.style, fontFamily: "Fraunces", color: "#34D399" } });
+      expect(state().getTextClip(clip.id)).toEqual({ ...clip, style: { ...clip.style, fontFamily: "Fraunces", color: "#dfff61" } });
     }
     expect(state().getTextClip(titles[2].id)).toEqual(titles[2]);
     expect(ensureFontFamily).toHaveBeenCalledTimes(2);

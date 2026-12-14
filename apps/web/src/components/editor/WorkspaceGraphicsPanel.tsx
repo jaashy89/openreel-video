@@ -34,7 +34,7 @@ import { translateNow } from "@openreel/i18n/translate";
 /** The overlay templates offered here, in order: each is a real editing template, drawn on the card by its own recipe. */
 export const OVERLAY_TEMPLATE_IDS = ["overlay-progress-bar", "cinema-letterbox", "overlay-follow-callout", "cinema-light-frame"] as const;
 const builtInFonts = Object.values(FONT_CATEGORIES).flat();
-const DEFAULT_BRAND_COLORS = ["#34D399", "#111318", "#FFFFFF", "#8A8F98"] as const;
+const DEFAULT_BRAND_COLORS = ["#dfff61", "#111318", "#FFFFFF", "#8A8F98"] as const;
 
 /** New shapes use the brand primary once a brand kit exists, otherwise white, never a stock blue. */
 function newShapeStyle(): { fill: { type: "solid"; color: string; opacity: number }; stroke: { color: string; width: number; opacity: number } } {

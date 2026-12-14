@@ -57,6 +57,40 @@ export default {
           music: token("c-music"),
         },
 
+        // ── Foundry green→lime remap (dark) ──
+        //   Tailwind's green/emerald palettes resolve to these tokens.
+        //   clipcut-theme.css defines them per theme: real Tailwind values in
+        //   light (pixel-identical), the brand lime ramp in dark. Every green
+        //   utility — any shade, opacity modifier, gradient stop, hover/fill/
+        //   stroke/ring variant, present or future — then follows the theme
+        //   without per-class CSS overrides.
+        green: {
+          50: token("lime-50"),
+          100: token("lime-100"),
+          200: token("lime-200"),
+          300: token("lime-300"),
+          400: token("lime-400"),
+          500: token("lime-500"),
+          600: token("lime-600"),
+          700: token("lime-700"),
+          800: token("lime-800"),
+          900: token("lime-900"),
+          950: token("lime-950"),
+        },
+        emerald: {
+          50: token("em-50"),
+          100: token("em-100"),
+          200: token("em-200"),
+          300: token("em-300"),
+          400: token("em-400"),
+          500: token("em-500"),
+          600: token("em-600"),
+          700: token("em-700"),
+          800: token("em-800"),
+          900: token("em-900"),
+          950: token("em-950"),
+        },
+
         // ── shadcn / existing components (HSL with <alpha-value>) ──
         background: {
           DEFAULT: "hsl(var(--background) / <alpha-value>)",

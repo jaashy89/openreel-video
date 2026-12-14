@@ -41,6 +41,7 @@ html[data-theme="light"] {
   --fg-muted: #a1a1aa;      /* muted / placeholder (fog) */
   --selected: #ecfccb;      /* lime-100 soft selected state */
   --waveform: #65a30d;
+  --c-audio-waveform: var(--waveform); /* audio-clip waveforms — was upstream emerald #62d6a6 */
 
   /* accent — darker lime for light surfaces so it reads on white
      (bright #DFFF61 is reserved for dark mode where it pops on ink) */
@@ -51,6 +52,32 @@ html[data-theme="light"] {
   --accent-glow: rgba(101, 163, 13, 0.35);
 
   --c-audio: #a3e635;
+
+  /* Tailwind green scale (light) — real Tailwind values, so light is
+     pixel-identical; dark redefines these as the Foundry lime ramp. */
+  --lime-50: #f0fdf4;
+  --lime-100: #dcfce7;
+  --lime-200: #bbf7d0;
+  --lime-300: #86efac;
+  --lime-400: #4ade80;
+  --lime-500: #22c55e;
+  --lime-600: #16a34a;
+  --lime-700: #15803d;
+  --lime-800: #166534;
+  --lime-900: #14532d;
+  --lime-950: #052e16;
+  /* Tailwind emerald scale (light) — real Tailwind values. */
+  --em-50: #ecfdf5;
+  --em-100: #d1fae5;
+  --em-200: #a7f3d0;
+  --em-300: #6ee7b7;
+  --em-400: #34d399;
+  --em-500: #10b981;
+  --em-600: #059669;
+  --em-700: #047857;
+  --em-800: #065f46;
+  --em-900: #064e3b;
+  --em-950: #022c22;
 
   /* legacy shadcn HSL tokens (DropdownMenu, Tooltip, Dialog, …) */
   --background: 240 5% 97%;
@@ -83,6 +110,7 @@ html.dark {
   --track-bg: #0a0a0b;
   --tl-bg: #0a0a0b;
   --waveform: #dfff61;
+  --c-audio-waveform: var(--waveform); /* audio-clip waveforms — was upstream emerald #62d6a6 */
   --stage-bg: #0a0a0b;
   --chip-selected-bg: var(--selected); /* beats reference-workspace.css gray #26282d */
 
@@ -94,6 +122,32 @@ html.dark {
   --accent-glow: rgba(223, 255, 97, 0.45);
 
   --c-audio: #a3e635;
+
+  /* Tailwind green scale (dark) — Foundry lime ramp (uni.5ab.org): soft lime
+     tints for the pale wash shades, brand limes from 300 up. */
+  --lime-50: #dfff610d;
+  --lime-100: #dfff611a;
+  --lime-200: #dfff6133;
+  --lime-300: #bef264;
+  --lime-400: #a3e635;
+  --lime-500: #84cc16;
+  --lime-600: #65a30d;
+  --lime-700: #4d7c0f;
+  --lime-800: #3f6212;
+  --lime-900: #365314;
+  --lime-950: #1a2e05;
+  /* Tailwind emerald scale (dark) — emerald reads as brand lime too. */
+  --em-50: #dfff610d;
+  --em-100: #dfff611a;
+  --em-200: #dfff6133;
+  --em-300: #bef264;
+  --em-400: #a3e635;
+  --em-500: #84cc16;
+  --em-600: #65a30d;
+  --em-700: #4d7c0f;
+  --em-800: #3f6212;
+  --em-900: #365314;
+  --em-950: #1a2e05;
 
   /* legacy shadcn HSL tokens — copied from uni.5ab.org's dark palette */
   --background: 240 5% 4%;
@@ -136,46 +190,19 @@ html[data-theme="dark"] [data-clickable]:hover {
   color: var(--accent);
 }
 
-/* ---------- green → lime remap (dark mode only) ----------
- * Upstream marks success/ready/connected states with Tailwind's green and
- * emerald utilities. In dark mode the Foundry brand reads those as lime, so
- * every green text, border, ring and background utility is remapped here —
- * unlayered rules always beat Tailwind's @layer utilities, and no upstream
- * component has to be edited (nothing for a merge to revert).
+/* ---------- green / emerald remap ----------
+ * Handled at the Tailwind-config level (see tailwind.config.js): the green
+ * and emerald palettes resolve to the --lime-* / --em-* tokens defined above,
+ * so every utility - any shade, opacity modifier, gradient stop (from-/via-/
+ * to-), hover variant, fill/stroke/ring - follows the theme automatically,
+ * present or future, in both modes. No per-class CSS overrides needed.
+ *
+ * Hardcoded emerald hexes that lived outside the tokens (#2bd49a switches
+ * and buttons, #4ade80 trim handles, #62d6a6 audio waveforms, mobile-sheet
+ * greens, the lower-third preset) were converted to var(--accent) /
+ * var(--waveform) / brand lime at their source.
+ *
+ * Deliberately kept semantic greens: RGB-channel and HSL-hue swatches,
+ * resolved-comment marker, per-property keyframe hues, AI-provider badge
+ * colors, and user-content presets (stickers, backgrounds, color swatches).
  */
-html[data-theme="dark"] .text-green-300,
-html[data-theme="dark"] .text-emerald-300 { color: #bef264; }
-html[data-theme="dark"] .text-green-400,
-html[data-theme="dark"] .text-emerald-400 { color: #a3e635; }
-html[data-theme="dark"] .text-green-500,
-html[data-theme="dark"] .text-green-600,
-html[data-theme="dark"] .text-emerald-500,
-html[data-theme="dark"] .text-emerald-600 { color: #84cc16; }
-
-html[data-theme="dark"] .border-green-300,
-html[data-theme="dark"] .border-emerald-300 { border-color: #bef264; }
-html[data-theme="dark"] .border-green-500,
-html[data-theme="dark"] .border-emerald-500 { border-color: #84cc16; }
-html[data-theme="dark"] .border-green-500\/50,
-html[data-theme="dark"] .border-emerald-500\/50 { border-color: rgb(132 204 22 / 0.5); }
-html[data-theme="dark"] .border-green-500\/30,
-html[data-theme="dark"] .border-emerald-500\/30 { border-color: rgb(132 204 22 / 0.3); }
-html[data-theme="dark"] .border-green-500\/20,
-html[data-theme="dark"] .border-emerald-500\/20 { border-color: rgb(132 204 22 / 0.2); }
-
-html[data-theme="dark"] .ring-green-500\/30,
-html[data-theme="dark"] .ring-emerald-500\/30 { --tw-ring-color: rgb(132 204 22 / 0.3); }
-
-html[data-theme="dark"] .bg-green-400,
-html[data-theme="dark"] .bg-emerald-400 { background-color: #a3e635; }
-html[data-theme="dark"] .bg-green-400\/50 { background-color: rgb(163 230 53 / 0.5); }
-html[data-theme="dark"] .bg-green-400\/25 { background-color: rgb(163 230 53 / 0.25); }
-html[data-theme="dark"] .bg-green-500,
-html[data-theme="dark"] .bg-emerald-500 { background-color: #84cc16; }
-html[data-theme="dark"] .bg-green-500\/30 { background-color: rgb(132 204 22 / 0.3); }
-html[data-theme="dark"] .bg-green-500\/20 { background-color: rgb(132 204 22 / 0.2); }
-html[data-theme="dark"] .bg-green-500\/15 { background-color: rgb(132 204 22 / 0.15); }
-html[data-theme="dark"] .bg-green-500\/10 { background-color: rgb(132 204 22 / 0.1); }
-html[data-theme="dark"] .bg-green-600 { background-color: #65a30d; }
-html[data-theme="dark"] .bg-green-700 { background-color: #4d7c0f; }
-html[data-theme="dark"] .bg-green-900\/60 { background-color: rgb(54 83 20 / 0.6); }

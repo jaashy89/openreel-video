@@ -33,7 +33,7 @@ export function MobileBlocker({ mobile }: { mobile: boolean }) {
           {t("Open this page in a desktop browser, or download OpenReel Video for your device.")}
         </p>
         <div className="mt-8 grid gap-3 text-center text-base font-semibold">
-          <a className="rounded-xl bg-[#34d399] px-4 py-4 text-[#07251c]" href="https://apps.apple.com/app/openreel-video/id6770714857">{t("App Store")}</a>
+          <a className="rounded-xl bg-accent px-4 py-4 text-accent-fg" href="https://apps.apple.com/app/openreel-video/id6770714857">{t("App Store")}</a>
           <a className="rounded-xl border border-[#53565d] px-4 py-4" href="https://play.google.com/store/apps/details?id=com.pythonxi.openreelvideo">{t("Google Play")}</a>
         </div>
       </div>

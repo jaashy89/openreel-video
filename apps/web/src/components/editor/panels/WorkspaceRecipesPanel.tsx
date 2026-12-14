@@ -63,7 +63,7 @@ const recipes = [
     id: "silence",
     name: "Remove silences",
     icon: Activity,
-    color: "#2bd49a",
+    color: "#dfff61",
     description:
       "Cut pauses longer than 0.6 s on dialogue tracks and close the gaps.",
     steps: "4 steps · On device",

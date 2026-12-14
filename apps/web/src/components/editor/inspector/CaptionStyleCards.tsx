@@ -29,7 +29,7 @@ export function captionPreviewStyle(preset: string, referenceStyles: boolean): P
 function highlightColorFor(style: Partial<TextStyle>): string {
   const bg = style.backgroundColor;
   const opaque = !!bg && bg !== "transparent" && !/rgba\(.*,\s*0?\.\d+\)/.test(bg);
-  return opaque ? "#c2410c" : "#34D399";
+  return opaque ? "#c2410c" : "#dfff61";
 }
 
 const StyleCard = memo(function StyleCard({ id, selected, highlightOnHover, disabled, onSelect, referenceStyles }: {

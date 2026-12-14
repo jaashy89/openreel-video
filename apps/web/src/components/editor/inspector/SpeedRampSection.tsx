@@ -133,7 +133,9 @@ const SpeedCurveCanvas: React.FC<{
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.strokeStyle = "#22c55e";
+    const accentColor = getComputedStyle(ctx.canvas).getPropertyValue("--accent").trim() || "#dfff61";
+    const accentStrongColor = getComputedStyle(ctx.canvas).getPropertyValue("--accent-strong").trim() || "#b6e22c";
+    ctx.strokeStyle = accentColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
 
@@ -187,10 +189,10 @@ const SpeedCurveCanvas: React.FC<{
       ctx.beginPath();
       ctx.arc(x, y, isDragging ? 8 : isHovered ? 7 : 6, 0, Math.PI * 2);
       ctx.fillStyle = isDragging
-        ? "#16a34a"
+        ? accentStrongColor
         : isHovered
-          ? "#4ade80"
-          : "#22c55e";
+          ? accentStrongColor
+          : accentColor;
       ctx.fill();
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 2;

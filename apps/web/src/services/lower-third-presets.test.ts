@@ -89,7 +89,7 @@ describe("lower-third presets", () => {
       "YOUR NAME",
       "Title, Company",
     ]);
-    expect(lines[0].style.backgroundColor).toBe("#2bd49a");
+    expect(lines[0].style.backgroundColor).toBe("#dfff61");
     expect(lines[1].style.backgroundColor).toBe("#ffffff");
     expect(lines.map(clip => clip.style.strokeWidth)).toEqual([0, 0]);
     expect(

@@ -22,8 +22,8 @@ export const LOWER_THIRD_PRESETS = [
     style: {
       fontSize: 32,
       fontWeight: 700,
-      color: "#062a1d",
-      backgroundColor: "#2bd49a",
+      color: "#0a0a0b",
+      backgroundColor: "#dfff61",
       strokeWidth: 0,
     },
     subtitleStyle: {
