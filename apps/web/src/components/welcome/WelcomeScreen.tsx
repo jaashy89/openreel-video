@@ -103,72 +103,44 @@ const FORMAT_OPTIONS: FormatOption[] = [
   },
 ];
 
-const OpenReelLogo: React.FC<{ className?: string }> = ({ className = "" }) => (
+const ClipCutLogo: React.FC<{ className?: string }> = ({ className = "" }) => (
   <svg
     viewBox="0 0 490 490"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     className={className}
   >
-    <path
-      d="M245 24.5C123.223 24.5 24.5 123.223 24.5 245s98.723 220.5 220.5 220.5 220.5-98.723 220.5-220.5S366.777 24.5 245 24.5Z"
-      stroke="currentColor"
-      strokeWidth="30.625"
-    />
-    <g>
+    {/* ClipCut "Foundry" reel badge — uni.5ab.org lime slab + ink dial motif */}
+    <defs>
+      <linearGradient id="cc-lime" x1="0" y1="0" x2="0" y2="490" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#f3ffb2" />
+        <stop offset="0.46" stopColor="#dfff61" />
+        <stop offset="1" stopColor="#b6e22c" />
+      </linearGradient>
+      <linearGradient id="cc-gloss" x1="0" y1="0" x2="0" y2="490" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#ffffff" stopOpacity="0.75" />
+        <stop offset="0.48" stopColor="#ffffff" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+    <rect x="5" y="5" width="480" height="480" rx="112" fill="url(#cc-lime)" />
+    <g transform="translate(73.5 73.5) scale(0.7)">
       <path
-        d="M245 98v73.5"
-        stroke="currentColor"
-        strokeWidth="24.5"
-        strokeLinecap="round"
+        d="M245 24.5C123.223 24.5 24.5 123.223 24.5 245s98.723 220.5 220.5 220.5 220.5-98.723 220.5-220.5S366.777 24.5 245 24.5Z"
+        stroke="#0a0a0b"
+        strokeWidth="30.625"
       />
-      <path
-        d="M392 245h-73.5"
-        stroke="currentColor"
-        strokeWidth="24.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M245 392v-73.5"
-        stroke="currentColor"
-        strokeWidth="24.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M98 245h73.5"
-        stroke="currentColor"
-        strokeWidth="24.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="m348.941 141.059-51.965 51.965"
-        stroke="currentColor"
-        strokeWidth="24.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="m348.941 348.941-51.965-51.965"
-        stroke="currentColor"
-        strokeWidth="24.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="m141.059 348.941 51.965-51.965"
-        stroke="currentColor"
-        strokeWidth="24.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="m141.059 141.059 51.965 51.965"
-        stroke="currentColor"
-        strokeWidth="24.5"
-        strokeLinecap="round"
-      />
+      <path d="M245 98v73.5" stroke="#0a0a0b" strokeWidth="24.5" strokeLinecap="round" />
+      <path d="M392 245h-73.5" stroke="#0a0a0b" strokeWidth="24.5" strokeLinecap="round" />
+      <path d="M245 392v-73.5" stroke="#0a0a0b" strokeWidth="24.5" strokeLinecap="round" />
+      <path d="M98 245h73.5" stroke="#0a0a0b" strokeWidth="24.5" strokeLinecap="round" />
+      <path d="m348.941 141.059-51.965 51.965" stroke="#0a0a0b" strokeWidth="24.5" strokeLinecap="round" />
+      <path d="m348.941 348.941-51.965-51.965" stroke="#0a0a0b" strokeWidth="24.5" strokeLinecap="round" />
+      <path d="m141.059 348.941 51.965-51.965" stroke="#0a0a0b" strokeWidth="24.5" strokeLinecap="round" />
+      <path d="m141.059 141.059 51.965 51.965" stroke="#0a0a0b" strokeWidth="24.5" strokeLinecap="round" />
+      <path d="M294 245a49 49 0 0 1-49 49 49 49 0 0 1-49-49 49 49 0 0 1 98 0" fill="#0a0a0b" />
     </g>
-    <path
-      d="M294 245a49 49 0 0 1-49 49 49 49 0 0 1-49-49 49 49 0 0 1 98 0"
-      fill="currentColor"
-    />
+    <rect x="5" y="5" width="480" height="480" rx="112" fill="url(#cc-gloss)" />
+    <rect x="6.5" y="6.5" width="477" height="477" rx="110.5" stroke="rgba(255,255,255,0.45)" strokeWidth="3" />
   </svg>
 );
 
@@ -376,8 +348,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
               )}
             >
               <div className={cn("flex items-center gap-3", compact ? "mb-2" : "mb-6")}>
-                <div className={cn("text-primary", compact ? "w-10 h-10" : "w-12 h-12")}>
-                  <OpenReelLogo className="w-full h-full" />
+                <div className={compact ? "w-10 h-10" : "w-12 h-12"}>
+                  <ClipCutLogo className="w-full h-full" />
                 </div>
                 <span className="font-semibold text-xl text-text-primary tracking-tight">
                   ClipCut
