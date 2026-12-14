@@ -38,6 +38,8 @@ check("extension bridge module", "apps/web/src/clipcut/extension-bridge.ts", (s)
   s.includes("openreel-video") && s.includes("installExtensionBridge"));
 check("Foundry lime theme css", "apps/web/src/clipcut/clipcut-theme.css", (s) =>
   s.includes("#dfff61") && s.includes("#65a30d") && s.includes("Space Grotesk"));
+check("dark mode remaps green to lime", "apps/web/src/clipcut/clipcut-theme.css", (s) =>
+  s.includes(".text-green-400") && s.includes(".bg-green-500") && s.includes(".border-green-500\\/30"));
 check("extension setup doc", "EXTENSION-SETUP.md", () => true);
 
 // --- Touchpoints inside upstream-owned files (these get lost on merges) ---

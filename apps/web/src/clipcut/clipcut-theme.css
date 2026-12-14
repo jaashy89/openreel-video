@@ -118,3 +118,47 @@ body {
 [data-theme="dark"] [data-clickable]:hover {
   color: var(--accent);
 }
+
+/* ---------- green → lime remap (dark mode only) ----------
+ * Upstream marks success/ready/connected states with Tailwind's green and
+ * emerald utilities. In dark mode the Foundry brand reads those as lime, so
+ * every green text, border, ring and background utility is remapped here —
+ * unlayered rules always beat Tailwind's @layer utilities, and no upstream
+ * component has to be edited (nothing for a merge to revert).
+ */
+[data-theme="dark"] .text-green-300,
+[data-theme="dark"] .text-emerald-300 { color: #bef264; }
+[data-theme="dark"] .text-green-400,
+[data-theme="dark"] .text-emerald-400 { color: #a3e635; }
+[data-theme="dark"] .text-green-500,
+[data-theme="dark"] .text-green-600,
+[data-theme="dark"] .text-emerald-500,
+[data-theme="dark"] .text-emerald-600 { color: #84cc16; }
+
+[data-theme="dark"] .border-green-300,
+[data-theme="dark"] .border-emerald-300 { border-color: #bef264; }
+[data-theme="dark"] .border-green-500,
+[data-theme="dark"] .border-emerald-500 { border-color: #84cc16; }
+[data-theme="dark"] .border-green-500\/50,
+[data-theme="dark"] .border-emerald-500\/50 { border-color: rgb(132 204 22 / 0.5); }
+[data-theme="dark"] .border-green-500\/30,
+[data-theme="dark"] .border-emerald-500\/30 { border-color: rgb(132 204 22 / 0.3); }
+[data-theme="dark"] .border-green-500\/20,
+[data-theme="dark"] .border-emerald-500\/20 { border-color: rgb(132 204 22 / 0.2); }
+
+[data-theme="dark"] .ring-green-500\/30,
+[data-theme="dark"] .ring-emerald-500\/30 { --tw-ring-color: rgb(132 204 22 / 0.3); }
+
+[data-theme="dark"] .bg-green-400,
+[data-theme="dark"] .bg-emerald-400 { background-color: #a3e635; }
+[data-theme="dark"] .bg-green-400\/50 { background-color: rgb(163 230 53 / 0.5); }
+[data-theme="dark"] .bg-green-400\/25 { background-color: rgb(163 230 53 / 0.25); }
+[data-theme="dark"] .bg-green-500,
+[data-theme="dark"] .bg-emerald-500 { background-color: #84cc16; }
+[data-theme="dark"] .bg-green-500\/30 { background-color: rgb(132 204 22 / 0.3); }
+[data-theme="dark"] .bg-green-500\/20 { background-color: rgb(132 204 22 / 0.2); }
+[data-theme="dark"] .bg-green-500\/15 { background-color: rgb(132 204 22 / 0.15); }
+[data-theme="dark"] .bg-green-500\/10 { background-color: rgb(132 204 22 / 0.1); }
+[data-theme="dark"] .bg-green-600 { background-color: #65a30d; }
+[data-theme="dark"] .bg-green-700 { background-color: #4d7c0f; }
+[data-theme="dark"] .bg-green-900\/60 { background-color: rgb(54 83 20 / 0.6); }

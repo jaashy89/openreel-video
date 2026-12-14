@@ -16,7 +16,7 @@ Any `FAIL` output tells you exactly which file to re-apply. The sections below e
 
 | File | Purpose |
 |---|---|
-| `apps/web/src/clipcut/clipcut-theme.css` | The entire 5AB Foundry theme: lime/ink tokens (light + dark), legacy shadcn HSL retune, Space Grotesk, dark-mode lime hover. Loaded **after** `index.css` in `main.tsx`; unlayered so it always wins the cascade. `index.css` itself stays pure upstream. |
+| `apps/web/src/clipcut/clipcut-theme.css` | The entire 5AB Foundry theme: lime/ink tokens (light + dark), legacy shadcn HSL retune, Space Grotesk, dark-mode lime hover, and a dark-mode remap of every green/emerald text, border, ring and background utility to lime. Loaded **after** `index.css` in `main.tsx`; unlayered so it always wins the cascade. `index.css` itself stays pure upstream. |
 | `apps/web/src/clipcut/extension-bridge.ts` | Chrome extension bridge. Listens for `{ type: "openreel-video", blob, name }` posted by the ClipCut screen-recorder extension and imports the recording into a fresh project. Self-contained (lazy imports, no React). |
 | `apps/web/src/clipcut/extension-bridge.test.ts` | Locks the bridge behavior into the test suite. |
 | `EXTENSION-SETUP.md` | Protocol/architecture doc for the Chrome extension. |
