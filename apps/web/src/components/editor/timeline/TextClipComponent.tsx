@@ -274,7 +274,7 @@ const TextClipComponentImpl: React.FC<TextClipComponentProps> = ({
           } ${
             isSelected
               ? "ring-1 ring-accent border-accent z-10"
-              : "border-purple-400/50 hover:border-purple-300/70 hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-white/30"
+              : "border-border hover:border-accent/50 hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-white/30"
           } border`}
           style={{
             backgroundColor: "var(--c-text)",
