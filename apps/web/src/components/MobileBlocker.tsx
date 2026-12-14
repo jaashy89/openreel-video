@@ -25,7 +25,7 @@ export function MobileBlocker({ mobile }: { mobile: boolean }) {
   return (
     <main className="fixed inset-0 overflow-y-auto bg-[#101114] text-white">
       <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center px-7 py-10">
-        <img src="/favicon.svg" width={62} height={62} alt="OpenReel" />
+        <img src="/favicon.svg" width={62} height={62} alt="ClipCut" />
         <h1 className="mt-7 text-3xl font-semibold leading-tight tracking-tight">
           {mobile ? t("Edit on a computer or in the OpenReel app") : t("Your browser needs an update")}
         </h1>

@@ -48,6 +48,9 @@ These are small edits inside files upstream owns — a merge can revert them.
 | `apps/web/src/components/editor/Toolbar.tsx` | Workspace brand button reads `ClipCut` (not OpenReel). |
 | `apps/web/src/components/editor/about-links.ts` | Docs/issues links point at the fork repo (jaashy89/openreel-video). |
 | `packages/i18n/src/translate.ts` | Brand substitution: every translated/fallback string renders OpenReel as **ClipCut** (all languages, including English). Keys, URLs and hyphenated identifiers stay untouched — dictionaries and components stay pure upstream. |
+| `apps/web/src/hooks/useAnalytics.ts` | Permanent no-op — ClipCut collects no telemetry. The `posthog-js` dependency is removed from `apps/web/package.json`; if a merge reintroduces either, remove again. |
+| `apps/web/src/components/audio-mixer/RackPluginsPanel.tsx` | The non-translated plugin-hosting message says "ClipCut desktop app" (t()-wrapped strings are covered by the i18n rebrand). |
+| `apps/web/src/components/MobileBlocker.tsx` | Logo alt text is `ClipCut`. |
 | `README.md` / `README.zh-CN.md` | Fork-branded: title ClipCut, editor link `clipcut.pages.dev`, clone URLs to the fork repo, upstream-only download/store/sponsor links removed. (Intentional upstream mentions remain only in the "tracks upstream" lines.) |
 | `packages/ui/src/styles/globals.css` | Fork's version. |
 | `packages/agent/src/gen-docs.ts` | "ClipCut Agent" branding in the generated doc title. |

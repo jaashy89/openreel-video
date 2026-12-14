@@ -91,6 +91,14 @@ check("README is ClipCut-branded", "README.md", (s) =>
   s.startsWith("# ClipCut") && s.includes("https://clipcut.pages.dev/"));
 check("Chinese README is ClipCut-branded", "README.zh-CN.md", (s) =>
   s.startsWith("# ClipCut") && s.includes("https://clipcut.pages.dev/"));
+check("analytics is a permanent no-op", "apps/web/src/hooks/useAnalytics.ts", (s) =>
+  !s.includes("posthog") && s.includes("isEnabled: false"));
+check("no posthog dependency", "apps/web/package.json", (s) =>
+  !s.includes("posthog"));
+check("rack plugin message says ClipCut", "apps/web/src/components/audio-mixer/RackPluginsPanel.tsx", (s) =>
+  !s.includes("needs the OpenReel desktop app"));
+check("mobile blocker alt says ClipCut", "apps/web/src/components/MobileBlocker.tsx", (s) =>
+  !s.includes('alt="OpenReel"'));
 
 console.log(
   failures === 0
