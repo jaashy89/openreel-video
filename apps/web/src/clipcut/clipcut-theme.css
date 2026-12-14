@@ -7,9 +7,24 @@
  * conflict). These rules are deliberately UNLAYERED: unlayered CSS beats
  * everything inside @layer base, so the overrides always win the cascade.
  *
+ * Selectors are html[data-theme=…] / html.dark (specificity 0,1,1) on
+ * purpose. Upstream's reference-workspace.css (imported later, from
+ * EditorInterface.tsx) ALSO redefines the whole dark palette with plain
+ * [data-theme="dark"] / :root selectors (0,1,0) — with equal specificity
+ * the later import won and the dark theme fell back to the old emerald
+ * palette. The higher specificity here wins regardless of import order.
+ *
+ * Dark palette synced to https://uni.5ab.org/ (built CSS):
+ *   ink    #0a0a0b  hsl(240 5% 4%)    background
+ *   text   #f6f6f9  hsl(240 24% 97%)  primary text
+ *   panel  #131315  hsl(240 5% 8%)    cards / popovers
+ *   panel2 #1a1a1d  hsl(240 5% 12%)  secondary / muted surfaces
+ *   fog    #a1a1aa  hsl(240 5% 65%)  muted text
+ *   line   #27272b  hsl(240 5% 16%)  borders
+ *   lime   #dfff61  hsl(72 100% 69%) accent
+ *   danger #ef4444  hsl(0 72% 51%)
+ *
  * Imported from main.tsx immediately after ./index.css — keep that order.
- * Re-applies: light + dark token palettes, legacy shadcn HSL tokens,
- * Space Grotesk typography, and the dark-mode lime hover accent.
  */
 
 :root {
@@ -18,7 +33,7 @@
 
 /* ---------- light theme — 5AB "Foundry" (lime accent, Space Grotesk) ---------- */
 :root,
-[data-theme="light"] {
+html[data-theme="light"] {
   --bg: #f6f6f9;            /* window / app background */
   --fg: #0a0a0b;            /* primary text (ink) */
   --fg-2: #3f3f46;          /* secondary text */
@@ -50,36 +65,37 @@
 }
 
 /* ---------- dark theme — Foundry ink, near-black, lime accent ---------- */
-[data-theme="dark"],
-.dark {
-  --bg: #0a0a0b;            /* ink */
-  --bg-1: #131315;          /* panel */
-  --bg-2: #1a1a1d;          /* panel2 */
+html[data-theme="dark"],
+html.dark {
+  --bg: #0a0a0b;            /* ink — uni.5ab.org background (240 5% 4%) */
+  --bg-1: #131315;          /* panel — site .bg-panel (240 5% 8%) */
+  --bg-2: #1a1a1d;          /* panel2 — site .bg-panel2 (240 5% 12%) */
   --bg-3: #1f1f23;
   --bg-elev: #1a1a1d;
-  --border: #27272b;        /* line */
+  --border: #27272b;        /* line — site .border-line (240 5% 16%) */
   --border-strong: #3f3f46;
-  --fg: #ffffff;            /* text — pure white */
-  --fg-2: #f4f4f5;          /* secondary text — near white */
-  --fg-3: #e4e4e7;          /* tertiary / labels — light */
-  --fg-muted: #d4d4d8;      /* muted / placeholder — light */
+  --fg: #f6f6f9;            /* text — site .text-text / --foreground (240 24% 97%) */
+  --fg-2: #e4e4e7;          /* secondary text — zinc ramp between the site anchors */
+  --fg-3: #d4d4d8;          /* tertiary / labels — zinc-300 */
+  --fg-muted: #a1a1aa;      /* muted / placeholder — site fog (240 5% 65%) */
   --hover: #1a1a1d;
-  --selected: #dfff6126;    /* lime-soft selected state */
+  --selected: #dfff6133;    /* lime @ 20% — site .bg-lime/20 */
   --track-bg: #0a0a0b;
   --tl-bg: #0a0a0b;
   --waveform: #dfff61;
   --stage-bg: #0a0a0b;
+  --chip-selected-bg: var(--selected); /* beats reference-workspace.css gray #26282d */
 
-  /* accent (brand lime #DFFF61 — 5AB Foundry) */
-  --accent: #dfff61;
-  --accent-strong: #c9e63f;
-  --accent-soft: #dfff6126;
-  --accent-fg: #0a0a0b;
+  /* accent (brand lime #DFFF61 — 5AB Foundry / uni.5ab.org) */
+  --accent: #dfff61;        /* lime — site hsl(72 100% 69%) */
+  --accent-strong: #b6e22c; /* site .btn-lime gradient dark stop */
+  --accent-soft: #dfff6133; /* site .bg-lime/20 */
+  --accent-fg: #0a0a0b;     /* ink on lime — site .btn-lime color */
   --accent-glow: rgba(223, 255, 97, 0.45);
 
   --c-audio: #a3e635;
 
-  /* legacy shadcn HSL tokens (dark) */
+  /* legacy shadcn HSL tokens — copied from uni.5ab.org's dark palette */
   --background: 240 5% 4%;
   --foreground: 240 24% 97%;
   --card: 240 5% 8%;
@@ -92,9 +108,10 @@
   --secondary-foreground: 240 24% 97%;
   --muted: 240 5% 12%;
   --muted-foreground: 240 5% 65%;
-  --accent-hsl: 240 5% 16%;
-  --accent-foreground: 240 24% 97%;
+  --accent-hsl: 72 100% 69%;   /* site --accent is lime, not gray */
+  --accent-foreground: 240 5% 4%;
   --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 98%;
   --input: 240 5% 16%;
   --ring: 72 100% 69%;
 }
@@ -106,16 +123,16 @@ body {
 }
 
 /* ---------- interactive text: white by default, lime on hover (dark) ---------- */
-[data-theme="dark"] a,
-[data-theme="dark"] button,
-[data-theme="dark"] [role="button"],
-[data-theme="dark"] [data-clickable] {
+html[data-theme="dark"] a,
+html[data-theme="dark"] button,
+html[data-theme="dark"] [role="button"],
+html[data-theme="dark"] [data-clickable] {
   transition: color 0.15s ease;
 }
-[data-theme="dark"] a:hover,
-[data-theme="dark"] button:hover:not(:disabled),
-[data-theme="dark"] [role="button"]:hover,
-[data-theme="dark"] [data-clickable]:hover {
+html[data-theme="dark"] a:hover,
+html[data-theme="dark"] button:hover:not(:disabled),
+html[data-theme="dark"] [role="button"]:hover,
+html[data-theme="dark"] [data-clickable]:hover {
   color: var(--accent);
 }
 
@@ -126,39 +143,39 @@ body {
  * unlayered rules always beat Tailwind's @layer utilities, and no upstream
  * component has to be edited (nothing for a merge to revert).
  */
-[data-theme="dark"] .text-green-300,
-[data-theme="dark"] .text-emerald-300 { color: #bef264; }
-[data-theme="dark"] .text-green-400,
-[data-theme="dark"] .text-emerald-400 { color: #a3e635; }
-[data-theme="dark"] .text-green-500,
-[data-theme="dark"] .text-green-600,
-[data-theme="dark"] .text-emerald-500,
-[data-theme="dark"] .text-emerald-600 { color: #84cc16; }
+html[data-theme="dark"] .text-green-300,
+html[data-theme="dark"] .text-emerald-300 { color: #bef264; }
+html[data-theme="dark"] .text-green-400,
+html[data-theme="dark"] .text-emerald-400 { color: #a3e635; }
+html[data-theme="dark"] .text-green-500,
+html[data-theme="dark"] .text-green-600,
+html[data-theme="dark"] .text-emerald-500,
+html[data-theme="dark"] .text-emerald-600 { color: #84cc16; }
 
-[data-theme="dark"] .border-green-300,
-[data-theme="dark"] .border-emerald-300 { border-color: #bef264; }
-[data-theme="dark"] .border-green-500,
-[data-theme="dark"] .border-emerald-500 { border-color: #84cc16; }
-[data-theme="dark"] .border-green-500\/50,
-[data-theme="dark"] .border-emerald-500\/50 { border-color: rgb(132 204 22 / 0.5); }
-[data-theme="dark"] .border-green-500\/30,
-[data-theme="dark"] .border-emerald-500\/30 { border-color: rgb(132 204 22 / 0.3); }
-[data-theme="dark"] .border-green-500\/20,
-[data-theme="dark"] .border-emerald-500\/20 { border-color: rgb(132 204 22 / 0.2); }
+html[data-theme="dark"] .border-green-300,
+html[data-theme="dark"] .border-emerald-300 { border-color: #bef264; }
+html[data-theme="dark"] .border-green-500,
+html[data-theme="dark"] .border-emerald-500 { border-color: #84cc16; }
+html[data-theme="dark"] .border-green-500\/50,
+html[data-theme="dark"] .border-emerald-500\/50 { border-color: rgb(132 204 22 / 0.5); }
+html[data-theme="dark"] .border-green-500\/30,
+html[data-theme="dark"] .border-emerald-500\/30 { border-color: rgb(132 204 22 / 0.3); }
+html[data-theme="dark"] .border-green-500\/20,
+html[data-theme="dark"] .border-emerald-500\/20 { border-color: rgb(132 204 22 / 0.2); }
 
-[data-theme="dark"] .ring-green-500\/30,
-[data-theme="dark"] .ring-emerald-500\/30 { --tw-ring-color: rgb(132 204 22 / 0.3); }
+html[data-theme="dark"] .ring-green-500\/30,
+html[data-theme="dark"] .ring-emerald-500\/30 { --tw-ring-color: rgb(132 204 22 / 0.3); }
 
-[data-theme="dark"] .bg-green-400,
-[data-theme="dark"] .bg-emerald-400 { background-color: #a3e635; }
-[data-theme="dark"] .bg-green-400\/50 { background-color: rgb(163 230 53 / 0.5); }
-[data-theme="dark"] .bg-green-400\/25 { background-color: rgb(163 230 53 / 0.25); }
-[data-theme="dark"] .bg-green-500,
-[data-theme="dark"] .bg-emerald-500 { background-color: #84cc16; }
-[data-theme="dark"] .bg-green-500\/30 { background-color: rgb(132 204 22 / 0.3); }
-[data-theme="dark"] .bg-green-500\/20 { background-color: rgb(132 204 22 / 0.2); }
-[data-theme="dark"] .bg-green-500\/15 { background-color: rgb(132 204 22 / 0.15); }
-[data-theme="dark"] .bg-green-500\/10 { background-color: rgb(132 204 22 / 0.1); }
-[data-theme="dark"] .bg-green-600 { background-color: #65a30d; }
-[data-theme="dark"] .bg-green-700 { background-color: #4d7c0f; }
-[data-theme="dark"] .bg-green-900\/60 { background-color: rgb(54 83 20 / 0.6); }
+html[data-theme="dark"] .bg-green-400,
+html[data-theme="dark"] .bg-emerald-400 { background-color: #a3e635; }
+html[data-theme="dark"] .bg-green-400\/50 { background-color: rgb(163 230 53 / 0.5); }
+html[data-theme="dark"] .bg-green-400\/25 { background-color: rgb(163 230 53 / 0.25); }
+html[data-theme="dark"] .bg-green-500,
+html[data-theme="dark"] .bg-emerald-500 { background-color: #84cc16; }
+html[data-theme="dark"] .bg-green-500\/30 { background-color: rgb(132 204 22 / 0.3); }
+html[data-theme="dark"] .bg-green-500\/20 { background-color: rgb(132 204 22 / 0.2); }
+html[data-theme="dark"] .bg-green-500\/15 { background-color: rgb(132 204 22 / 0.15); }
+html[data-theme="dark"] .bg-green-500\/10 { background-color: rgb(132 204 22 / 0.1); }
+html[data-theme="dark"] .bg-green-600 { background-color: #65a30d; }
+html[data-theme="dark"] .bg-green-700 { background-color: #4d7c0f; }
+html[data-theme="dark"] .bg-green-900\/60 { background-color: rgb(54 83 20 / 0.6); }
