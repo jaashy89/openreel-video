@@ -1,0 +1,120 @@
+/*
+ * ClipCut / 5AB "Foundry" theme — fork-owned, merge-resilient.
+ *
+ * This file redefines the app's design tokens AFTER upstream's index.css,
+ * so the lime/ink Foundry look survives every upstream merge without
+ * touching index.css itself (upstream's file stays pristine and can never
+ * conflict). These rules are deliberately UNLAYERED: unlayered CSS beats
+ * everything inside @layer base, so the overrides always win the cascade.
+ *
+ * Imported from main.tsx immediately after ./index.css — keep that order.
+ * Re-applies: light + dark token palettes, legacy shadcn HSL tokens,
+ * Space Grotesk typography, and the dark-mode lime hover accent.
+ */
+
+:root {
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ---------- light theme — 5AB "Foundry" (lime accent, Space Grotesk) ---------- */
+:root,
+[data-theme="light"] {
+  --bg: #f6f6f9;            /* window / app background */
+  --fg: #0a0a0b;            /* primary text (ink) */
+  --fg-2: #3f3f46;          /* secondary text */
+  --fg-3: #71717a;          /* tertiary / labels */
+  --fg-muted: #a1a1aa;      /* muted / placeholder (fog) */
+  --selected: #ecfccb;      /* lime-100 soft selected state */
+  --waveform: #65a30d;
+
+  /* accent — darker lime for light surfaces so it reads on white
+     (bright #DFFF61 is reserved for dark mode where it pops on ink) */
+  --accent: #65a30d;        /* lime-600 */
+  --accent-strong: #4d7c0f; /* lime-700 */
+  --accent-soft: #ecfccb;   /* lime-100 */
+  --accent-fg: #0a0a0b;
+  --accent-glow: rgba(101, 163, 13, 0.35);
+
+  --c-audio: #a3e635;
+
+  /* legacy shadcn HSL tokens (DropdownMenu, Tooltip, Dialog, …) */
+  --background: 240 5% 97%;
+  --foreground: 240 5% 4%;
+  --card-foreground: 240 5% 4%;
+  --popover-foreground: 240 5% 4%;
+  --primary: 84 81% 34%;
+  --primary-foreground: 240 5% 4%;
+  --muted-foreground: 240 5% 45%;
+  --ring: 84 81% 34%;
+  --radius: 0.5rem;
+}
+
+/* ---------- dark theme — Foundry ink, near-black, lime accent ---------- */
+[data-theme="dark"],
+.dark {
+  --bg: #0a0a0b;            /* ink */
+  --bg-1: #131315;          /* panel */
+  --bg-2: #1a1a1d;          /* panel2 */
+  --bg-3: #1f1f23;
+  --bg-elev: #1a1a1d;
+  --border: #27272b;        /* line */
+  --border-strong: #3f3f46;
+  --fg: #ffffff;            /* text — pure white */
+  --fg-2: #f4f4f5;          /* secondary text — near white */
+  --fg-3: #e4e4e7;          /* tertiary / labels — light */
+  --fg-muted: #d4d4d8;      /* muted / placeholder — light */
+  --hover: #1a1a1d;
+  --selected: #dfff6126;    /* lime-soft selected state */
+  --track-bg: #0a0a0b;
+  --tl-bg: #0a0a0b;
+  --waveform: #dfff61;
+  --stage-bg: #0a0a0b;
+
+  /* accent (brand lime #DFFF61 — 5AB Foundry) */
+  --accent: #dfff61;
+  --accent-strong: #c9e63f;
+  --accent-soft: #dfff6126;
+  --accent-fg: #0a0a0b;
+  --accent-glow: rgba(223, 255, 97, 0.45);
+
+  --c-audio: #a3e635;
+
+  /* legacy shadcn HSL tokens (dark) */
+  --background: 240 5% 4%;
+  --foreground: 240 24% 97%;
+  --card: 240 5% 8%;
+  --card-foreground: 240 24% 97%;
+  --popover: 240 5% 8%;
+  --popover-foreground: 240 24% 97%;
+  --primary: 72 100% 69%;
+  --primary-foreground: 240 5% 4%;
+  --secondary: 240 5% 12%;
+  --secondary-foreground: 240 24% 97%;
+  --muted: 240 5% 12%;
+  --muted-foreground: 240 5% 65%;
+  --accent-hsl: 240 5% 16%;
+  --accent-foreground: 240 24% 97%;
+  --destructive: 0 72% 51%;
+  --input: 240 5% 16%;
+  --ring: 72 100% 69%;
+}
+
+body {
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ---------- interactive text: white by default, lime on hover (dark) ---------- */
+[data-theme="dark"] a,
+[data-theme="dark"] button,
+[data-theme="dark"] [role="button"],
+[data-theme="dark"] [data-clickable] {
+  transition: color 0.15s ease;
+}
+[data-theme="dark"] a:hover,
+[data-theme="dark"] button:hover:not(:disabled),
+[data-theme="dark"] [role="button"]:hover,
+[data-theme="dark"] [data-clickable]:hover {
+  color: var(--accent);
+}

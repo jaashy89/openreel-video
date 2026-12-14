@@ -81,7 +81,7 @@ const FORMAT_OPTIONS: FormatOption[] = [
     description: "TikTok, Reels, Shorts",
     dimensions: "1080 × 1920",
     icon: Smartphone,
-    gradient: "from-emerald-500/20 to-teal-500/20",
+    gradient: "from-lime-500/20 to-teal-500/20",
   },
   {
     id: "horizontal",

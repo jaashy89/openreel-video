@@ -19,6 +19,7 @@
     "typecheck": "pnpm -r typecheck",
     "check:i18n": "node scripts/check-i18n-keys.mjs",
     "check:i18n:ui": "node scripts/check-i18n-keys.mjs --ui",
+    "check:clipcut": "node scripts/verify-clipcut-customizations.mjs",
     "test:desktop-e2e": "pnpm --filter @openreel/desktop test:desktop-e2e",
     "clean": "pnpm -r clean",
     "claude:help": "cat scripts/claude-review.md",

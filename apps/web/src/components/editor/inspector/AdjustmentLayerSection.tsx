@@ -488,7 +488,7 @@ const AdjustmentCard = memo(function AdjustmentCard({
                 aria-hidden
                 className={open ? "rotate-90" : ""}
               />
-              <Layers size={12} aria-hidden className="text-emerald-500" />
+              <Layers size={12} aria-hidden className="text-lime-500" />
               <span className="truncate">{layer.name}</span>
             </Button>
           </CollapsibleTrigger>

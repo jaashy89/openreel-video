@@ -6,7 +6,7 @@ import "./Toast.css";
 import { useT } from "@openreel/i18n/react";
 
 const tones: Record<NotificationType, { Icon: typeof Info; color: string }> = {
-  success: { Icon: CheckCircle2, color: "text-emerald-500" },
+  success: { Icon: CheckCircle2, color: "text-lime-500" },
   error: { Icon: XCircle, color: "text-red-500" },
   warning: { Icon: AlertTriangle, color: "text-amber-500" },
   info: { Icon: Info, color: "text-blue-500" },

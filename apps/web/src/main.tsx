@@ -3,6 +3,10 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { MobileBlocker, isMobileBrowser, supportsBrowserEditing } from "./components/MobileBlocker";
 import "./index.css";
+// ClipCut fork customizations — keep this import AFTER index.css so the
+// Foundry lime theme overrides win the cascade. See CLIP-CUT-CUSTOMIZATIONS.md.
+import "./clipcut/clipcut-theme.css";
+import { installExtensionBridge } from "./clipcut/extension-bridge";
 import { AppProviders } from "./components/AppProviders";
 import { registerServiceWorker } from "./services/service-worker";
 import { initCustomFonts } from "./components/editor/inspector/font-options";
@@ -29,6 +33,9 @@ if (!blocked) {
   startRawThumbnailSync();
   void registerServiceWorker();
   void initCustomFonts();
+  // Chrome extension bridge: imports a recording posted by the ClipCut
+  // extension's "Edit" button. Fork-owned; see src/clipcut/extension-bridge.ts.
+  installExtensionBridge();
 }
 
 if (!blocked && import.meta.env.VITE_OPENREEL_E2E === "1") {
