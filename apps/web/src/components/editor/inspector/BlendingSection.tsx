@@ -1,18 +1,17 @@
 import React, { useCallback, useMemo } from "react";
-import { ToolcraftText as Text } from "@openreel/ui";
-import { MockSlider } from "./shell/InspectorControls";
+import { Select, SelectTrigger, SelectValue, SelectContent } from "@openreel/ui";
+import { BlendModeSelectItems } from "./BlendModeSelectItems";
+import { InlineSlider } from "./shell/InspectorControls";
 import { useProjectStore } from "../../../stores/project-store";
-import {
-  getAvailableBlendModes,
-  getBlendModeName,
-  type BlendMode,
-} from "@openreel/core";
+import type { BlendMode } from "@openreel/core";
+import { useT } from "@openreel/i18n/react";
 
 interface BlendingSectionProps {
   clipId: string;
 }
 
 export const BlendingSection: React.FC<BlendingSectionProps> = ({ clipId }) => {
+  const t = useT();
   const {
     getClip,
     getTextClip,
@@ -49,7 +48,6 @@ export const BlendingSection: React.FC<BlendingSectionProps> = ({ clipId }) => {
   const blendMode = clip?.blendMode || "normal";
   const blendOpacity = clip?.blendOpacity ?? 100;
 
-  const availableBlendModes = useMemo(() => getAvailableBlendModes(), []);
 
   const handleBlendModeChange = useCallback(
     (mode: BlendMode) => {
@@ -67,13 +65,10 @@ export const BlendingSection: React.FC<BlendingSectionProps> = ({ clipId }) => {
 
   if (!clip) {
     return (
-      <Text
-        type="supporting"
-        color="secondary"
-        className="py-8 text-center text-xs"
+      <span className="text-fg-2 font-normal py-8 text-center text-xs"
       >
-        No clip selected
-      </Text>
+        {t("No clip selected")}
+      </span>
     );
   }
 
@@ -81,44 +76,28 @@ export const BlendingSection: React.FC<BlendingSectionProps> = ({ clipId }) => {
     <div className="space-y-3">
       <div className="flex items-center">
         <span className="w-[90px] flex-none text-[14px] font-semibold text-fg">
-          Blending
+          {t("Blending")}
         </span>
         <div className="relative flex-1">
-          <select
-            aria-label="Blend mode"
+          <Select
             value={blendMode}
-            onChange={(event) =>
-              handleBlendModeChange(event.target.value as BlendMode)
+            onValueChange={(value) =>
+              handleBlendModeChange(value as BlendMode)
             }
-            className="w-full appearance-none rounded-[7px] border border-border bg-transparent px-[10px] py-[8px] pr-7 text-[13px] font-medium text-fg-2 outline-none focus:border-accent"
           >
-            {availableBlendModes.map((mode) => (
-              <option key={mode} value={mode}>
-                {getBlendModeName(mode)}
-              </option>
-            ))}
-          </select>
-          <svg
-            width="11"
-            height="11"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="var(--fg-muted)"
-            strokeWidth="2.2"
-            aria-hidden
-            className="pointer-events-none absolute right-[10px] top-1/2 -translate-y-1/2"
-          >
-            <path d="M6 9l6 6 6-6" />
-          </svg>
+            <SelectTrigger aria-label={t("Blend mode")} className="h-auto w-full rounded-[7px] border border-border bg-transparent px-[10px] py-[8px] text-[13px] font-medium text-fg-2 outline-none focus:border-accent [&>svg]:size-[11px]"><SelectValue /></SelectTrigger>
+            <SelectContent><BlendModeSelectItems /></SelectContent>
+          </Select>
         </div>
       </div>
 
       {blendMode !== "normal" && (
         <div className="flex items-center">
           <span className="w-[90px] flex-none text-[13px] font-medium text-fg-3">
-            Blend Opacity
+            {t("Blend Opacity")}
           </span>
-          <MockSlider
+          <InlineSlider
+            ariaLabel={t("Blend opacity")}
             className="flex-1"
             value={blendOpacity}
             min={0}

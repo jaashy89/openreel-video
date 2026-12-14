@@ -1,217 +1,177 @@
-import React, { useState, useCallback } from "react";
-import { ToolcraftButton as Button } from "@openreel/ui";
-import { ToolcraftCard as Card } from "@openreel/ui";
-import { ToolcraftText as Text } from "@openreel/ui";
-import { Video, Download } from "@/icons/lucide-compat";
+import React, { useSyncExternalStore } from "react";
+import { Button, Card, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@openreel/ui";
+import { Video, X } from "@/icons/lucide-compat";
+import {
+  DEFAULT_WARP_SETTINGS,
+  ROLLING_SHUTTER_LABELS,
+  ROLLING_SHUTTER_MODES,
+  WARP_FRAMINGS,
+  WARP_FRAMING_LABELS,
+  WARP_METHODS,
+  WARP_METHOD_LABELS,
+  WARP_RESULTS,
+  WARP_RESULT_LABELS,
+  getWarpRegistry,
+  isWarpAnalysis,
+  normalizeWarpSettings,
+  type Clip,
+  type WarpSettings,
+} from "@openreel/core";
 import { PropertySlider } from "./shell/PropertySlider";
-import { MockToggle } from "./shell/InspectorControls";
-import type { Clip } from "@openreel/core";
-import { getVidstabEngine, type VidstabProgress } from "@openreel/core";
-import { useProjectStore } from "../../../stores/project-store";
+import { InspectorToggle } from "./shell/InspectorControls";
+import {
+  cancelWarpAnalysis,
+  setWarpEnabled,
+  startWarpStabilizer,
+  updateWarpSettings,
+  warpAnalysisCovers,
+} from "../../../services/warp-stabilizer-service";
+import { useT } from "@openreel/i18n/react";
 
 interface StabilizationSectionProps {
   clip: Clip;
 }
 
-export const StabilizationSection: React.FC<StabilizationSectionProps> = ({
-  clip,
-}) => {
-  const { getMediaItem } = useProjectStore();
-  const [processing, setProcessing] = useState(false);
-  const [stage, setStage] = useState<VidstabProgress["stage"] | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+const subscribe = (listener: () => void): (() => void) => getWarpRegistry().subscribe(listener);
 
-  const stabilization = clip.stabilization ?? {
-    enabled: false,
-    strength: 50,
-    cropMode: "auto" as const,
-    analyzed: false,
-  };
-
-  const vidstabEngine = getVidstabEngine();
-  const isStabilized = vidstabEngine.hasStabilized(clip.id);
-
-  const updateStabilization = useCallback(
-    (updates: Partial<typeof stabilization>) => {
-      const newStabilization = { ...stabilization, ...updates };
-      void useProjectStore.getState().executeAction({
-        type: "clip/setStabilization",
-        id: crypto.randomUUID(),
-        timestamp: Date.now(),
-        params: { clipId: clip.id, stabilization: newStabilization },
-      });
-    },
-    [clip.id, stabilization],
+function Choice<T extends string>({ label, value, values, labels, onChange, disabled }: {
+  label: string;
+  value: T;
+  values: readonly T[];
+  labels: Record<T, string>;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Label className="block space-y-1.5 text-xs font-normal text-fg-2">
+      <span>{label}</span>
+      <Select value={value} disabled={disabled} onValueChange={(next) => onChange(next as T)}>
+        <SelectTrigger aria-label={label} className="h-[30px] text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {values.map((option) => <SelectItem key={option} value={option}>{labels[option]}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </Label>
   );
+}
 
-  const handleStabilize = useCallback(async () => {
-    const mediaItem = getMediaItem(clip.mediaId);
-    if (!mediaItem?.blob) return;
-
-    setProcessing(true);
-    setProgress(0);
-    setError(null);
-    setStage("downloading");
-
-    try {
-      await vidstabEngine.load((p) => {
-        setStage(p.stage);
-        setProgress(Math.round(p.progress * 100));
-      });
-
-      setStage("detecting");
-      setProgress(0);
-
-      await vidstabEngine.stabilize(
-        clip.id,
-        mediaItem.blob,
-        {
-          strength: stabilization.strength,
-          cropMode: stabilization.cropMode,
-          analysisInterval: 1,
-        },
-        (p) => {
-          setStage(p.stage);
-          setProgress(Math.round(p.progress * 100));
-        },
-        { inPoint: clip.inPoint, outPoint: clip.outPoint },
-      );
-
-      updateStabilization({ enabled: true, analyzed: true });
-    } catch (error) {
-      console.error("Stabilization failed:", error);
-      setStage(null);
-      setError(error instanceof Error ? error.message : "Stabilization failed");
-    } finally {
-      setProcessing(false);
-      setStage(null);
-    }
-  }, [
-    clip.id,
-    clip.mediaId,
-    getMediaItem,
-    vidstabEngine,
-    stabilization.strength,
-    stabilization.cropMode,
-    updateStabilization,
-  ]);
-
-  const handleToggle = useCallback(
-    (enabled: boolean) => {
-      if (enabled && !isStabilized) {
-        handleStabilize();
-        return;
-      }
-      updateStabilization({ enabled });
-    },
-    [isStabilized, handleStabilize, updateStabilization],
-  );
-
-  const handleStrengthChange = useCallback(
-    (value: number[]) => {
-      const strength = value[0];
-      if (isStabilized) {
-        vidstabEngine.removeStabilized(clip.id);
-        updateStabilization({
-          strength,
-          analyzed: false,
-          enabled: false,
-        });
-        return;
-      }
-      updateStabilization({ strength });
-    },
-    [clip.id, isStabilized, vidstabEngine, updateStabilization],
-  );
-
-  const stageLabel = (() => {
-    switch (stage) {
-      case "downloading":
-        return "Downloading stabilization engine...";
-      case "detecting":
-        return "Analyzing motion...";
-      case "stabilizing":
-        return "Stabilizing video...";
-      default:
-        return "";
-    }
-  })();
+export const StabilizationSection: React.FC<StabilizationSectionProps> = ({ clip }) => {
+  const t = useT();
+  const job = useSyncExternalStore(subscribe, () => getWarpRegistry().getJob(clip.id));
+  const stabilization = clip.stabilization;
+  const analysed = Boolean(stabilization?.warpAnalysis && isWarpAnalysis(stabilization.warpAnalysis));
+  const busy = job.status === "analysing" || job.status === "stabilizing";
+  const enabled = Boolean(stabilization?.enabled && analysed);
+  const warp = normalizeWarpSettings(stabilization?.warp ?? DEFAULT_WARP_SETTINGS);
+  const stale = enabled && !warpAnalysisCovers(clip);
+  const cropping = warp.framing === "stabilizeCrop" || warp.framing === "stabilizeCropAutoScale";
+  const set = (patch: Partial<WarpSettings>) => updateWarpSettings(clip.id, patch);
+  const percent = job.status === "analysing" ? Math.round(job.progress * 100) : 100;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-testid="warp-stabilizer">
       <div className="flex items-center justify-between">
-        <Text type="body" color="primary" className="flex items-center gap-2 text-sm">
+        <span className="text-fg font-normal flex items-center gap-2 text-sm">
           <Video className="h-4 w-4" />
-          Stabilize
-        </Text>
-        <MockToggle
-          ariaLabel="Enable stabilization"
-          checked={stabilization.enabled && isStabilized}
-          onChange={handleToggle}
-          isDisabled={processing}
+          {t("Warp Stabilizer")}
+        </span>
+        <InspectorToggle
+          ariaLabel={t("Enable Warp Stabilizer")}
+          checked={enabled || busy}
+          onChange={(next) => setWarpEnabled(clip.id, next)}
         />
       </div>
 
-      <PropertySlider
-        label="Strength"
-        value={stabilization.strength}
-        min={10}
-        max={100}
-        step={5}
-        onChange={(value: number) => handleStrengthChange([value])}
-        isDisabled={processing}
-        formatValue={(value) => `${Math.round(value)}%`}
-      />
-
-      {!vidstabEngine.isLoaded() && !processing && !isStabilized && (
+      {busy && (
         <Card
-          variant="muted"
-          padding={2}
-          className="flex items-center gap-2 border border-border/60 bg-muted/40"
+          role="status"
+          aria-label={t("Stabilizer status")}
+          className="min-w-0 rounded-[7px] border shadow-none border-transparent bg-bg-2 text-fg p-2 space-y-1"
         >
-          <Download className="h-3.5 w-3.5 shrink-0" />
-          <Text type="supporting" color="secondary" className="text-[11px]">
-            First use requires a one-time download (~65 MB)
-          </Text>
-        </Card>
-      )}
-
-      {processing && stage && (
-        <Card variant="muted" padding={2} className="space-y-1">
-          <div className="flex items-center justify-between">
-            <Text type="supporting" color="secondary" className="text-xs">
-              {stageLabel}
-            </Text>
-            <Text type="supporting" color="secondary" className="text-xs">
-              {progress}%
-            </Text>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-fg-2 font-normal text-xs">
+              {job.status === "analysing" ? t("Analysing in background (step 1 of 2) {percent}%", { percent: String(percent) }) : t("Stabilizing (step 2 of 2)")}
+            </span>
+            <Button
+              type="button"
+              aria-label={t("Cancel stabilizer analysis")}
+              className="inline-flex h-6 items-center gap-1 rounded-[6px] border border-border bg-bg-2 px-2 text-[11px] text-fg-2 hover:bg-bg-3 hover:text-fg"
+              onClick={() => cancelWarpAnalysis(clip.id)}
+            >
+              <X className="h-3 w-3" />
+              {t("Cancel")}
+            </Button>
           </div>
           <div className="h-1.5 w-full rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{ width: `${progress}%` }}
-            />
+            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
           </div>
         </Card>
       )}
 
-      {error && !processing && (
-        <Card variant="muted" padding={2} className="border border-destructive/50 bg-destructive/10">
-          <Text type="supporting" className="text-[11px] text-destructive">
-          {error}
-          </Text>
+      {job.status === "failed" && !busy && (
+        <Card className="min-w-0 rounded-[7px] shadow-none text-fg p-2 border border-destructive/50 bg-destructive/10">
+          <span className="font-normal text-[11px] text-destructive">{job.message}</span>
         </Card>
       )}
 
-      {isStabilized && !processing && (
-        <Button
-          label="Re-stabilize"
-          variant="secondary"
-          size="sm"
-          onClick={handleStabilize}
-          className="w-full justify-center"
-        />
+      {stale && !busy && (
+        <Card className="min-w-0 rounded-[7px] shadow-none text-fg p-2 flex items-center justify-between gap-2 border border-border/60 bg-muted/40">
+          <span className="text-fg-2 font-normal text-[11px]">{t("The trim changed since the analysis.")}</span>
+          <Button
+            type="button"
+            aria-label={t("Analyse again")}
+            className="h-6 rounded-[6px] border border-border bg-bg-2 px-2 text-[11px] text-fg-2 hover:bg-bg-3 hover:text-fg"
+            onClick={() => void startWarpStabilizer(clip.id)}
+          >
+            {t("Analyse again")}
+          </Button>
+        </Card>
+      )}
+
+      {enabled && (
+        <fieldset className="min-w-0 space-y-3 border-0 p-0" disabled={busy}>
+          <Choice label={t("Result")} value={warp.result} values={WARP_RESULTS} labels={WARP_RESULT_LABELS} onChange={(result) => set({ result })} />
+          {warp.result === "smoothMotion" && (
+            <PropertySlider
+              label={t("Smoothness")}
+              value={warp.smoothness}
+              min={0}
+              max={100}
+              step={1}
+              defaultValue={DEFAULT_WARP_SETTINGS.smoothness}
+              onChange={(smoothness) => set({ smoothness })}
+              formatValue={(value) => `${Math.round(value)}%`}
+            />
+          )}
+          <Choice label={t("Method")} value={warp.method} values={WARP_METHODS} labels={WARP_METHOD_LABELS} onChange={(method) => set({ method })} />
+          <Choice label={t("Framing")} value={warp.framing} values={WARP_FRAMINGS} labels={WARP_FRAMING_LABELS} onChange={(framing) => set({ framing })} />
+          {cropping && (
+            <PropertySlider
+              label={t("Crop Less / Smooth More")}
+              value={warp.cropLessSmoothMore}
+              min={0}
+              max={100}
+              step={1}
+              defaultValue={DEFAULT_WARP_SETTINGS.cropLessSmoothMore}
+              onChange={(cropLessSmoothMore) => set({ cropLessSmoothMore })}
+              formatValue={(value) => `${Math.round(value)}%`}
+            />
+          )}
+          <Choice
+            label={t("Rolling Shutter Ripple")}
+            value={warp.rollingShutter}
+            values={ROLLING_SHUTTER_MODES}
+            labels={ROLLING_SHUTTER_LABELS}
+            onChange={(rollingShutter) => set({ rollingShutter })}
+          />
+          <p className="text-[10px] text-fg-3">
+            {warp.framing === "synthesizeEdges"
+              ? t("Fills the empty borders with picture from neighbouring frames.")
+              : cropping
+                ? t("Smoothing gives way before the crop passes the budget set by Crop Less / Smooth More.")
+                : t("Borders the correction uncovers stay empty.")}
+          </p>
+        </fieldset>
       )}
     </div>
   );

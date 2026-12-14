@@ -1,8 +1,8 @@
-import type { Mask, MaskEngine } from "@openreel/core";
+import { splitMasksByTarget, type Mask, type MaskEngine } from "@openreel/core";
 import { drawFrameWithTransform } from "./canvas-renderers";
 import type { ClipTransform } from "./types";
 
-type MaskEngineSurface = Pick<MaskEngine, "applyMask" | "loadMasks">;
+type MaskEngineSurface = Pick<MaskEngine, "applyMasks" | "loadMasks"> & Partial<Pick<MaskEngine, "composeEffectMasks">>;
 type FrameSource = Parameters<typeof drawFrameWithTransform>[1];
 
 interface MaskedFrameRendererDependencies {
@@ -11,7 +11,7 @@ interface MaskedFrameRendererDependencies {
   drawFrame?: typeof drawFrameWithTransform;
 }
 
-export interface DrawFrameWithMasksOptions {
+interface DrawFrameWithMasksOptions {
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   frame: FrameSource;
   transform: ClipTransform;
@@ -21,6 +21,8 @@ export interface DrawFrameWithMasksOptions {
   maskEngine: MaskEngineSurface;
   time: number;
   filter?: string;
+  /** The frame before effects and grade; effect masks show it where their matte is clear. */
+  baseFrame?: FrameSource;
 }
 
 /**
@@ -33,7 +35,11 @@ export async function drawFrameWithMasks(
   dependencies: MaskedFrameRendererDependencies = {},
 ): Promise<void> {
   const drawFrame = dependencies.drawFrame ?? drawFrameWithTransform;
-  if (options.masks.length === 0) {
+  const { visibility, effects } = splitMasksByTarget(options.masks);
+  const compose = options.maskEngine.composeEffectMasks?.bind(options.maskEngine);
+  const baseFrame = options.baseFrame;
+  const scoped = effects.length > 0 && baseFrame !== undefined && compose !== undefined;
+  if (visibility.length === 0 && !scoped) {
     drawFrame(
       options.ctx as CanvasRenderingContext2D,
       options.frame,
@@ -62,13 +68,31 @@ export async function drawFrameWithMasks(
     options.filter,
   );
 
-  options.maskEngine.loadMasks([...options.masks]);
   let renderedLayer = await createBitmap(layerCanvas);
   try {
-    for (const mask of options.masks) {
-      const result = await options.maskEngine.applyMask(
+    if (scoped) {
+      // Effects only inside (or outside, when inverted) the matte: cross-fade the processed and raw pictures.
+      const baseCanvas = createCanvas(options.canvasWidth, options.canvasHeight);
+      const baseCtx = baseCanvas.getContext("2d");
+      if (baseCtx) {
+        drawFrame(
+          baseCtx as unknown as CanvasRenderingContext2D,
+          baseFrame,
+          options.transform,
+          options.canvasWidth,
+          options.canvasHeight,
+        );
+        options.maskEngine.loadMasks([...effects]);
+        const mixed = await compose(renderedLayer, baseCanvas, effects, options.time);
+        renderedLayer.close();
+        renderedLayer = mixed;
+      }
+    }
+    if (visibility.length > 0) {
+      options.maskEngine.loadMasks([...visibility]);
+      const result = await options.maskEngine.applyMasks(
         renderedLayer,
-        mask,
+        visibility,
         options.time,
       );
       renderedLayer.close();

@@ -1,5 +1,5 @@
 import type { StoreApi } from "zustand";
-import { textAnimationEngine } from "@openreel/core";
+import { getLoadedEngineModules } from "../../services/lazy-engines";
 import type {
   TextStyle,
   TextAnimation,
@@ -13,6 +13,7 @@ import type {
   SVGClip,
   StickerClip,
   TextClip,
+  TextRun,
   Text3DSettings,
 } from "@openreel/core";
 import type { ProjectState } from "../project-store";
@@ -30,11 +31,12 @@ type OverlayTimingUpdates = {
   keyframes?: Keyframe[];
 };
 
-export type TextGraphicsSlice = Pick<
+type TextGraphicsSlice = Pick<
   ProjectState,
   | "createTextClip"
   | "updateTextContent"
   | "updateTextStyle"
+  | "updateTextRuns"
   | "updateTextAnimation"
   | "updateTextTransform"
   | "updateTextBehindSubject"
@@ -249,6 +251,18 @@ export function createTextGraphicsSlice(
       return updatedClip || null;
     },
 
+    updateTextRuns: (clipId: string, runs: TextRun[] | undefined) => {
+      const titleEngine = useEngineStore.getState().getTitleEngine();
+      if (!titleEngine) return null;
+      const before = titleEngine.getTextClip(clipId);
+      const beforeSnapshot = before ? cloneClipSnapshot(before) : undefined;
+      const updatedClip = titleEngine.updateTextClip(clipId, { runs });
+      if (updatedClip) {
+        recordOverlayUpdate("text", "textClips", clipId, updatedClip, beforeSnapshot);
+      }
+      return updatedClip || null;
+    },
+
     updateTextAnimation: (clipId: string, animation: TextAnimation) => {
       const titleEngine = useEngineStore.getState().getTitleEngine();
       if (!titleEngine) return null;
@@ -323,14 +337,19 @@ export function createTextGraphicsSlice(
       params?: Partial<TextAnimationParams>,
     ) => {
       const titleEngine = useEngineStore.getState().getTitleEngine();
-      if (!titleEngine) return null;
-      const animation = textAnimationEngine.createAnimationPreset(
+      const textAnimationEngine = getLoadedEngineModules()?.textAnimationEngine;
+      if (!titleEngine || !textAnimationEngine) return null;
+      const before = titleEngine.getTextClip(clipId);
+      const previous = before?.animation;
+      const created = textAnimationEngine.createAnimationPreset(
         preset,
         inDuration,
         outDuration,
         params,
       );
-      const before = titleEngine.getTextClip(clipId);
+      const animation = previous?.preset === preset
+        ? { ...previous, ...created, params: { ...created.params, ...previous.params, ...params } }
+        : { ...created, ...(previous?.out ? { out: previous.out } : {}) };
       const beforeSnapshot = before ? cloneClipSnapshot(before) : undefined;
       const updatedClip = titleEngine.updateTextClip(clipId, { animation });
       if (updatedClip) {
@@ -340,9 +359,9 @@ export function createTextGraphicsSlice(
     },
 
     getAvailableAnimationPresets: () =>
-      textAnimationEngine.getAvailablePresets(),
+      getLoadedEngineModules()?.textAnimationEngine.getAvailablePresets() ?? [],
 
-    createShapeClip: (trackId, startTime, shapeType: ShapeType, duration = 5, style) => {
+    createShapeClip: (trackId, startTime, shapeType: ShapeType, duration = 5, style, geometry) => {
       const graphicsEngine = useEngineStore.getState().getGraphicsEngine();
       if (!graphicsEngine) {
         console.error("GraphicsEngine not initialized");
@@ -355,7 +374,15 @@ export function createTextGraphicsSlice(
         return null;
       }
       const shapeClip = graphicsEngine.createShape(
-        { shapeType, width: 200, height: 200, style },
+        {
+          shapeType,
+          width: 200,
+          height: 200,
+          style,
+          ...(geometry?.points !== undefined ? { points: geometry.points } : {}),
+          ...(geometry?.pathData !== undefined ? { pathData: geometry.pathData } : {}),
+          ...(geometry?.closed !== undefined ? { closed: geometry.closed } : {}),
+        },
         trackId,
         startTime,
         duration,
@@ -536,16 +563,13 @@ export function createTextGraphicsSlice(
       const destinationTrack = get().project.timeline.tracks.find(
         (track) => track.id === destinationTrackId,
       );
-      const expectedTrackType = kind === "text" ? "text" : "graphics";
       if (
         !destinationTrack ||
-        destinationTrack.locked ||
-        destinationTrack.type !== expectedTrackType
+        destinationTrack.locked
       ) {
         console.warn("[ProjectStore] Cannot paste overlay to destination track", {
           kind,
           destinationTrackId,
-          destinationTrackType: destinationTrack?.type,
           destinationTrackLocked: destinationTrack?.locked,
         });
         return null;

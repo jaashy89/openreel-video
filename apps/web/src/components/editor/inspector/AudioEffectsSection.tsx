@@ -1,10 +1,11 @@
+import { cn } from "@openreel/ui";
 import React, { useCallback, useEffect, useState } from "react";
-import { ToolcraftCard as Card } from "@openreel/ui";
-import { ToolcraftIconButton as IconButton } from "@openreel/ui";
-import { ToolcraftText as Text } from "@openreel/ui";
-import { ChevronDown, Volume2 } from "@/icons/lucide-compat";
+import { Card } from "@openreel/ui";
+import { Button } from "@openreel/ui";
+
+import { ChevronDown } from "@/icons/lucide-compat";
 import { PropertySlider } from "./shell/PropertySlider";
-import { MockSlider, MockToggle } from "./shell/InspectorControls";
+import { InlineSlider, InspectorToggle } from "./shell/InspectorControls";
 import {
   getAudioBridgeEffects,
   initializeAudioBridgeEffects,
@@ -15,6 +16,7 @@ import {
   DEFAULT_EQ_BANDS,
 } from "../../../bridges/audio-bridge-effects";
 import { useProjectStore } from "../../../stores/project-store";
+import { useT } from "@openreel/i18n/react";
 
 const SubSection: React.FC<{
   title: string;
@@ -23,38 +25,29 @@ const SubSection: React.FC<{
   defaultOpen?: boolean;
   children: React.ReactNode;
 }> = ({ title, enabled = true, onToggle, defaultOpen = false, children }) => {
+  const t = useT();
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
-    <Card
-      variant="muted"
-      padding={0}
-      className={`border overflow-hidden ${
+    <Card className={cn("min-w-0 rounded-[7px] border shadow-none", "border-transparent bg-bg-2 text-fg", "p-0", `border overflow-hidden ${
         enabled ? "border-border" : "border-border/50 opacity-60"
-      }`}
+      }`)}
     >
       <div className="flex items-center gap-2 p-2 bg-bg-2">
-        <IconButton
-          label={`${isOpen ? "Collapse" : "Expand"} ${title}`}
-          icon={
-            <ChevronDown
+        <Button variant="ghost" size="icon-sm" onClick={() => setIsOpen(!isOpen)} type="button" aria-label={`${isOpen ? "Collapse" : "Expand"} ${title}`} title={`${isOpen ? "Collapse" : "Expand"} ${title}`} className="justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg flex-1 flex items-center gap-1">
+          {<ChevronDown
               size={12}
               className={`transition-transform ${
                 isOpen ? "" : "-rotate-90"
               } text-fg-3`}
-            />
-          }
-          variant="ghost"
-          size="sm"
-          onClick={() => setIsOpen(!isOpen)}
-          className="flex-1 flex items-center gap-1"
-        />
-        <Text type="supporting" color="primary" className="flex-1 text-[10px] font-medium">
+            />}
+        </Button>
+        <span className="text-fg flex-1 text-[10px] font-medium">
             {title}
-        </Text>
+        </span>
         {onToggle && (
-          <MockToggle
-            ariaLabel={`${title} enabled`}
+          <InspectorToggle
+            ariaLabel={t("{title} enabled", { title })}
             checked={enabled}
             onChange={onToggle}
           />
@@ -69,10 +62,13 @@ const EQBand: React.FC<{
   frequency: string;
   gain: number;
   onChange: (gain: number) => void;
-}> = ({ frequency, gain, onChange }) => (
+}> = ({ frequency, gain, onChange }) => {
+  const t = useT();
+  return (
   <div className="flex flex-col items-center gap-1">
     <div className="flex w-[56px] items-center">
-      <MockSlider
+      <InlineSlider
+        ariaLabel={t("EQ {frequency} gain", { frequency })}
         min={-12}
         max={12}
         step={1}
@@ -80,15 +76,16 @@ const EQBand: React.FC<{
         onChange={onChange}
       />
     </div>
-    <Text type="supporting" color="secondary" className="text-[8px]">
+    <span className="text-fg-2 font-normal text-[8px]">
       {frequency}
-    </Text>
-    <Text type="supporting" color="secondary" className="font-mono text-[8px]">
+    </span>
+    <span className="text-fg-2 font-normal font-mono text-[8px]">
       {gain > 0 ? "+" : ""}
       {gain}
-    </Text>
+    </span>
   </div>
 );
+};
 
 const EffectSlider: React.FC<{
   label: string;
@@ -128,6 +125,7 @@ interface AudioEffectsSectionProps {
 export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
   clipId,
 }) => {
+  const t = useT();
   // Get store methods
   const toggleAudioEffect = useProjectStore((state) => state.toggleAudioEffect);
   const getAudioEffects = useProjectStore((state) => state.getAudioEffects);
@@ -405,15 +403,8 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
 
   return (
     <div className="space-y-3">
-      <Card variant="muted" padding={2} className="flex items-center gap-2">
-        <Volume2 size={14} className="text-fg-2" />
-        <Text type="supporting" color="secondary" className="text-[10px]">
-          Audio clip: {clipId.substring(0, 8)}...
-        </Text>
-      </Card>
-
       <SubSection
-        title="Equalizer"
+        title={t("Equalizer")}
         enabled={eqEnabled}
         onToggle={handleEqToggle}
         defaultOpen
@@ -431,13 +422,13 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
       </SubSection>
 
       <SubSection
-        title="Compressor"
+        title={t("Compressor")}
         enabled={compressorEnabled}
         onToggle={handleCompressorToggle}
       >
         <div className="space-y-2">
           <EffectSlider
-            label="Threshold"
+            label={t("Threshold")}
             value={compressor.threshold}
             onChange={(v) => handleCompressorChange("threshold", v)}
             min={-60}
@@ -445,7 +436,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="dB"
           />
           <EffectSlider
-            label="Ratio"
+            label={t("Ratio")}
             value={compressor.ratio}
             onChange={(v) => handleCompressorChange("ratio", v)}
             min={1}
@@ -454,7 +445,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit=":1"
           />
           <EffectSlider
-            label="Attack"
+            label={t("Attack")}
             value={compressor.attack * 1000}
             onChange={(v) => handleCompressorChange("attack", v / 1000)}
             min={1}
@@ -463,7 +454,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="ms"
           />
           <EffectSlider
-            label="Release"
+            label={t("Release")}
             value={compressor.release * 1000}
             onChange={(v) => handleCompressorChange("release", v / 1000)}
             min={10}
@@ -474,13 +465,13 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
       </SubSection>
 
       <SubSection
-        title="Reverb"
+        title={t("Reverb")}
         enabled={reverbEnabled}
         onToggle={handleReverbToggle}
       >
         <div className="space-y-2">
           <EffectSlider
-            label="Room Size"
+            label={t("Room Size")}
             value={reverb.roomSize * 100}
             onChange={(v) => handleReverbChange("roomSize", v / 100)}
             min={0}
@@ -488,7 +479,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="%"
           />
           <EffectSlider
-            label="Damping"
+            label={t("Damping")}
             value={reverb.damping * 100}
             onChange={(v) => handleReverbChange("damping", v / 100)}
             min={0}
@@ -496,7 +487,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="%"
           />
           <EffectSlider
-            label="Wet/Dry"
+            label={t("Wet/Dry")}
             value={reverb.wetLevel * 100}
             onChange={(v) => handleReverbChange("wetLevel", v / 100)}
             min={0}
@@ -507,13 +498,13 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
       </SubSection>
 
       <SubSection
-        title="Delay"
+        title={t("Delay")}
         enabled={delayEnabled}
         onToggle={handleDelayToggle}
       >
         <div className="space-y-2">
           <EffectSlider
-            label="Time"
+            label={t("Time")}
             value={delay.time * 1000}
             onChange={(v) => handleDelayChange("time", v / 1000)}
             min={1}
@@ -521,7 +512,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="ms"
           />
           <EffectSlider
-            label="Feedback"
+            label={t("Feedback")}
             value={delay.feedback * 100}
             onChange={(v) => handleDelayChange("feedback", v / 100)}
             min={0}
@@ -529,7 +520,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="%"
           />
           <EffectSlider
-            label="Wet Level"
+            label={t("Wet Level")}
             value={delay.wetLevel * 100}
             onChange={(v) => handleDelayChange("wetLevel", v / 100)}
             min={0}
@@ -542,4 +533,3 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
   );
 };
 
-export default AudioEffectsSection;

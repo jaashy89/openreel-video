@@ -1,6 +1,6 @@
 {
   "name": "openreel",
-  "version": "0.1.1",
+  "version": "2.0.1",
   "private": true,
   "description": "Professional video, audio, and photo editing in your browser",
   "type": "module",
@@ -14,7 +14,12 @@
     "test": "pnpm -r test:run",
     "test:watch": "pnpm -r test",
     "lint": "pnpm -r lint",
+    "check:mobile-offline": "node scripts/check-mobile-offline.mjs",
+    "check:retired-cloud-gpu": "node scripts/check-retired-cloud-gpu.mjs",
     "typecheck": "pnpm -r typecheck",
+    "check:i18n": "node scripts/check-i18n-keys.mjs",
+    "check:i18n:ui": "node scripts/check-i18n-keys.mjs --ui",
+    "test:desktop-e2e": "pnpm --filter @openreel/desktop test:desktop-e2e",
     "clean": "pnpm -r clean",
     "claude:help": "cat scripts/claude-review.md",
     "issues": "gh issue list --label needs-claude-review",
@@ -43,7 +48,7 @@
   "bugs": {
     "url": "https://github.com/Augani/openreel-video/issues"
   },
-  "homepage": "https://clipcut.5ab.org",
+  "homepage": "https://open-reel.niiyeboah1996.workers.dev/",
   "engines": {
     "node": ">=18.0.0",
     "pnpm": ">=8.0.0"

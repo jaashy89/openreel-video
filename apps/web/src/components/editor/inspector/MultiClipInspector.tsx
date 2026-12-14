@@ -1,3 +1,13 @@
+import {
+  Input as ShadcnNumericInput,
+  cn as numericCn,
+  Button as ShadcnButton,
+  Button,
+  Card,
+} from "@openreel/ui";
+import { useNumericDraft } from "./shell/useNumericDraft";
+import { PropertySlider } from "./shell/PropertySlider";
+
 import { useMemo, useRef, useState, type JSX } from "react";
 import {
   ArrowDown,
@@ -11,26 +21,25 @@ import {
   Trash2,
 } from "@/icons/lucide-compat";
 import type { Transform } from "@openreel/core";
-import {
-  ToolcraftButton as Button,
-  ToolcraftCard as Card,
-  ToolcraftNumberInputControl,
-  ToolcraftSliderControl,
-  ToolcraftText as Text,
-} from "@openreel/ui";
+
 import { useEngineStore } from "../../../stores/engine-store";
 import { useProjectStore } from "../../../stores/project-store";
 import { useTimelineStore } from "../../../stores/timeline-store";
 import { useUIStore } from "../../../stores/ui-store";
 import { getTimelineSelectionItem } from "../../../utils/timeline-item-actions";
+import { buildClipIndex } from "../../../utils/clip-index";
+import { getEffectsBridge } from "../../../bridges/effects-bridge";
 import { InspectorSection } from "./shell/InspectorSection";
 import { NestedSequenceSection } from "./NestedSequenceSection";
+import { EssentialSoundSection } from "./EssentialSoundSection";
+import { AudioChannelsSection } from "./AudioChannelsSection";
 import { TextSection } from "./TextSection";
 import {
   cloneVideoEffectStackWithFreshIds,
   copyVideoEffectStack,
   hasVideoEffectStackClipboard,
 } from "../../../utils/video-effect-stack-clipboard";
+import { useT } from "@openreel/i18n/react";
 
 interface MultiClipInspectorProps {
   clipIds: readonly string[];
@@ -43,6 +52,9 @@ interface SelectedClipEntry {
   readonly kind: SelectedClipKind;
   readonly transform: Transform;
   readonly visual: boolean;
+  /** Timeline clips: the audio-bearing and effect facts the panels need, resolved once per project. */
+  readonly hasAudio?: boolean;
+  readonly hasTimelineEffects?: boolean;
 }
 
 const DEFAULT_TRANSFORM: Transform = {
@@ -53,9 +65,24 @@ const DEFAULT_TRANSFORM: Transform = {
   opacity: 1,
 };
 
+/**
+ * The paste button shows the playhead time, so it alone subscribes to it. Subscribing in the inspector made a
+ * select-all (1000 clips) re-render the whole multi-clip inspector on every scrub frame.
+ */
+function PasteClipboardButton({ onPaste, disabled, className }: { onPaste: () => void; disabled: boolean; className: string }): JSX.Element {
+  const playheadPosition = useTimelineStore((state) => state.playheadPosition);
+  const label = `Paste clipboard at ${playheadPosition.toFixed(2)}s`;
+  return (
+    <Button onClick={onPaste} type="button" aria-label={label} disabled={disabled} className={className}>
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<ClipboardPaste size={14} aria-hidden />}</span>
+      <span className="truncate">{label}</span>
+    </Button>
+  );
+}
+
 export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.Element {
+  const t = useT();
   const project = useProjectStore((state) => state.project);
-  const getClip = useProjectStore((state) => state.getClip);
   const updateClipTransform = useProjectStore(
     (state) => state.updateClipTransform,
   );
@@ -90,7 +117,6 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
   const getGraphicsEngine = useEngineStore((state) => state.getGraphicsEngine);
   const clearSelection = useUIStore((state) => state.clearSelection);
   const selectMultiple = useUIStore((state) => state.selectMultiple);
-  const playheadPosition = useTimelineStore((state) => state.playheadPosition);
   const [isBusy, setIsBusy] = useState(false);
   const [hasEffectClipboard, setHasEffectClipboard] = useState(
     hasVideoEffectStackClipboard(),
@@ -98,9 +124,12 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
   const operationQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingOperationCountRef = useRef(0);
 
+  // Resolved against one id index per project: a select-all otherwise did an O(clips) lookup per selected clip.
   const selectedEntries = useMemo(() => {
     const titleEngine = getTitleEngine();
     const graphicsEngine = getGraphicsEngine();
+    const index = buildClipIndex(project.timeline.tracks);
+    const media = new Map(project.mediaLibrary.items.map((item) => [item.id, item] as const));
     return clipIds.flatMap<SelectedClipEntry>((id) => {
       const textClip = titleEngine?.getTextClip(id);
       if (textClip) {
@@ -146,25 +175,33 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
           },
         ];
       }
-      const timelineClip = getClip(id);
+      const timelineClip = index.clips.get(id);
       if (timelineClip) {
-        const track = project.timeline.tracks.find((candidate) =>
-          candidate.clips.some((clip) => clip.id === id),
-        );
+        const track = index.tracks.get(timelineClip.trackId);
+        const source = media.get(timelineClip.mediaId);
         return [
           {
             id,
             kind: "timeline",
             transform: timelineClip.transform ?? DEFAULT_TRANSFORM,
             visual: track?.type !== "audio",
+            hasAudio:
+              track?.type === "audio" ||
+              source?.type === "audio" ||
+              (source?.type === "video" && (source.metadata?.channels ?? 0) > 0),
+            hasTimelineEffects: (timelineClip.effects?.length ?? 0) > 0,
           },
         ];
       }
       return [];
     });
-  }, [clipIds, getClip, getGraphicsEngine, getTitleEngine, project]);
+  }, [clipIds, getGraphicsEngine, getTitleEngine, project]);
 
   const visualEntries = selectedEntries.filter((entry) => entry.visual);
+  // Essential Sound applies to every selected timeline clip that has audio.
+  const audioClipIds = selectedEntries
+    .filter((entry) => entry.kind === "timeline" && entry.hasAudio)
+    .map((entry) => entry.id);
   const timelineEntryCount = selectedEntries.filter(
     (entry) => entry.kind === "timeline",
   ).length;
@@ -324,7 +361,7 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
   };
 
   const pasteClipboard = async () => {
-    await pasteClips(clipboardTrackId, playheadPosition);
+    await pasteClips(clipboardTrackId, useTimelineStore.getState().playheadPosition);
     const pastedSelection = useProjectStore
       .getState()
       .lastPastedClipIds.flatMap((id) => {
@@ -345,6 +382,15 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
       }
       clearSelection();
     });
+
+  // Timeline clips answer from the resolved entry (their effects live on the clip) and the effects bridge;
+  // only overlay items fall back to the per-id store lookup.
+  const hasAnyVideoEffects = visualEntries.some((entry) => {
+    if (entry.kind !== "timeline") return getVideoEffects(entry.id).length > 0;
+    if (entry.hasTimelineEffects) return true;
+    const bridge = getEffectsBridge();
+    return bridge.isInitialized() && bridge.getEffects(entry.id).length > 0;
+  });
 
   const sourceEffects = visualEntries[0]
     ? getVideoEffects(visualEntries[0].id)
@@ -380,78 +426,84 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
       }
     });
 
+  const numericField0 = useNumericDraft({value: averageRotation, onChange: (value) =>
+                    void updateVisualEntries("Rotate selected clips", () => ({
+                      rotation: value,
+                    })), min: -180, max: 180, step: 1});
   return (
     <div className="space-y-4">
-      <Card
-        variant="green"
-        padding={3}
-        className="rounded-lg border border-accent/30 bg-accent-soft"
+      <Card className="min-w-0 shadow-none text-fg p-3 rounded-lg border border-accent/30 bg-accent-soft"
       >
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/15 text-accent">
             <Layers size={16} aria-hidden />
           </span>
           <span className="min-w-0">
-            <Text type="body" weight="bold" display="block" className="text-fg">
-              {clipIds.length} clip{clipIds.length === 1 ? "" : "s"} selected
-            </Text>
-            <Text type="supporting" display="block" className="text-[10px] text-fg-3">
-              Batch changes stay synchronized with the timeline
-            </Text>
+            <span className="text-[13px] leading-5 font-bold block text-fg">
+              {clipIds.length} {t("clip")}{clipIds.length === 1 ? "" : "s"} {t("selected")}
+            </span>
+            <span className="font-normal block text-[10px] text-fg-3">
+              {t("Batch changes stay synchronized with the timeline")}
+            </span>
           </span>
         </div>
       </Card>
 
+      {audioClipIds.length > 0 && (
+        <InspectorSection title={t("Essential Sound")} sectionId="essential-sound" defaultOpen>
+          <EssentialSoundSection clipIds={audioClipIds} />
+        </InspectorSection>
+      )}
+      {audioClipIds.length > 0 && (
+        <InspectorSection title={t("Audio channels")} sectionId="audio-channels" defaultOpen>
+          <AudioChannelsSection clipIds={audioClipIds} />
+        </InspectorSection>
+      )}
+
       {visualEntries.length > 0 ? (
         <InspectorSection
-          title="Batch Transform"
+          title={t("Batch Transform")}
           sectionId="batch-transform"
           defaultOpen
         >
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <span className="w-[74px] text-[12px] font-medium text-fg-3">
-                Nudge
+                {t("Nudge")}
               </span>
               <div className="grid flex-1 grid-cols-4 gap-1.5">
-                <BatchIconButton label="Nudge clips left" icon={ArrowLeft} onClick={() => nudgeSelection(-10, 0)} disabled={isBusy} />
-                <BatchIconButton label="Nudge clips up" icon={ArrowUp} onClick={() => nudgeSelection(0, -10)} disabled={isBusy} />
-                <BatchIconButton label="Nudge clips down" icon={ArrowDown} onClick={() => nudgeSelection(0, 10)} disabled={isBusy} />
-                <BatchIconButton label="Nudge clips right" icon={ArrowRight} onClick={() => nudgeSelection(10, 0)} disabled={isBusy} />
+                <BatchIconButton label={t("Nudge clips left")} icon={ArrowLeft} onClick={() => nudgeSelection(-10, 0)} disabled={isBusy} />
+                <BatchIconButton label={t("Nudge clips up")} icon={ArrowUp} onClick={() => nudgeSelection(0, -10)} disabled={isBusy} />
+                <BatchIconButton label={t("Nudge clips down")} icon={ArrowDown} onClick={() => nudgeSelection(0, 10)} disabled={isBusy} />
+                <BatchIconButton label={t("Nudge clips right")} icon={ArrowRight} onClick={() => nudgeSelection(10, 0)} disabled={isBusy} />
               </div>
             </div>
 
             <div className="flex items-center gap-3">
               <span className="w-[74px] text-[12px] font-medium text-fg-3">
-                Align
+                {t("Align")}
               </span>
               <div className="grid flex-1 grid-cols-3 gap-1.5">
-                <BatchIconButton label="Align positions left" icon={ArrowLeft} onClick={() => alignSelection("x", 0, "Align clips left")} disabled={isBusy} />
-                <BatchIconButton label="Align positions center" icon={Layers} onClick={() => alignSelection("x", project.settings.width / 2, "Align clips horizontally")} disabled={isBusy} />
-                <BatchIconButton label="Align positions right" icon={ArrowRight} onClick={() => alignSelection("x", project.settings.width, "Align clips right")} disabled={isBusy} />
-                <BatchIconButton label="Align positions top" icon={ArrowUp} onClick={() => alignSelection("y", 0, "Align clips top")} disabled={isBusy} />
-                <BatchIconButton label="Align positions middle" icon={Layers} onClick={() => alignSelection("y", project.settings.height / 2, "Align clips vertically")} disabled={isBusy} />
-                <BatchIconButton label="Align positions bottom" icon={ArrowDown} onClick={() => alignSelection("y", project.settings.height, "Align clips bottom")} disabled={isBusy} />
+                <BatchIconButton label={t("Align positions left")} icon={ArrowLeft} onClick={() => alignSelection("x", 0, "Align clips left")} disabled={isBusy} />
+                <BatchIconButton label={t("Align positions center")} icon={Layers} onClick={() => alignSelection("x", project.settings.width / 2, "Align clips horizontally")} disabled={isBusy} />
+                <BatchIconButton label={t("Align positions right")} icon={ArrowRight} onClick={() => alignSelection("x", project.settings.width, "Align clips right")} disabled={isBusy} />
+                <BatchIconButton label={t("Align positions top")} icon={ArrowUp} onClick={() => alignSelection("y", 0, "Align clips top")} disabled={isBusy} />
+                <BatchIconButton label={t("Align positions middle")} icon={Layers} onClick={() => alignSelection("y", project.settings.height / 2, "Align clips vertically")} disabled={isBusy} />
+                <BatchIconButton label={t("Align positions bottom")} icon={ArrowDown} onClick={() => alignSelection("y", project.settings.height, "Align clips bottom")} disabled={isBusy} />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <Button
-                label="Distribute horizontally"
-                variant="outline"
-                disabled={isBusy || visualEntries.length < 3}
-                onClick={() => void distributeSelection("x")}
-              />
-              <Button
-                label="Distribute vertically"
-                variant="outline"
-                disabled={isBusy || visualEntries.length < 3}
-                onClick={() => void distributeSelection("y")}
-              />
+              <Button onClick={() => void distributeSelection("x")} type="button" aria-label={t("Distribute horizontally")} disabled={(isBusy || visualEntries.length < 3)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+                <span className="truncate">{t("Distribute horizontally")}</span>
+              </Button>
+              <Button onClick={() => void distributeSelection("y")} type="button" aria-label={t("Distribute vertically")} disabled={(isBusy || visualEntries.length < 3)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+                <span className="truncate">{t("Distribute vertically")}</span>
+              </Button>
             </div>
 
             <BatchSlider
-              label="Scale"
+              label={t("Scale")}
               mixed={mixedScale}
               value={averageScale * 100}
               max={300}
@@ -465,29 +517,28 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
             />
             <div className="flex items-center gap-3">
               <span className="w-[74px] text-[12px] font-medium text-fg-3">
-                Rotation
+                {t("Rotation")}
               </span>
               <div className="min-w-0 flex-1">
-                <ToolcraftNumberInputControl
-                  label="Selected clips rotation"
-                  isLabelHidden
-                  value={averageRotation}
+                <ShadcnNumericInput
+                  {...numericField0}
+                  type="number"
+                  inputMode="decimal"
+                  aria-label={t("Selected clips rotation")}
                   min={-180}
                   max={180}
                   step={1}
                   disabled={false}
-                  onChange={(value) =>
-                    void updateVisualEntries("Rotate selected clips", () => ({
-                      rotation: value,
-                    }))
-                  }
-                  width="100%"
+                  style={{ width: "100%" }}
+                  className={numericCn(
+                    "h-8 w-full min-w-0 rounded-[7px] border border-border bg-bg-1 px-2.5 py-1.5 font-mono text-[13px] font-medium tabular-nums text-fg-2 md:text-[13px]",
+                  )}
                 />
               </div>
               {mixedRotation ? <MixedBadge /> : null}
             </div>
             <BatchSlider
-              label="Opacity"
+              label={t("Opacity")}
               mixed={mixedOpacity}
               value={averageOpacity * 100}
               max={100}
@@ -505,7 +556,7 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
 
       {selectedTextClipIds.length > 0 ? (
         <InspectorSection
-          title="Batch Text"
+          title={t("Batch Text")}
           sectionId="batch-text"
           defaultOpen
         >
@@ -518,70 +569,45 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
 
       {visualEntries.length > 0 ? (
         <InspectorSection
-          title="Batch Effects"
+          title={t("Batch Effects")}
           sectionId="batch-effects"
           defaultOpen
         >
           <div className="space-y-2">
-            <Text
-              type="supporting"
-              display="block"
-              className="text-[10px] text-fg-3"
+            <span className="font-normal block text-[10px] text-fg-3"
             >
-              Copy from the first selected visual layer, then apply the stack to
-              all {visualEntries.length} selected visual layers.
-            </Text>
+              {t("Copy from the first selected visual layer, then apply the stack to all")} {visualEntries.length} {t("selected visual layers.")}
+            </span>
             <div className="grid grid-cols-2 gap-2">
-              <Button
-                label="Copy first effect stack"
-                icon={<Copy size={14} aria-hidden />}
-                variant="outline"
-                disabled={isBusy || sourceEffects.length === 0}
-                onClick={copyFirstEffectStack}
-              />
-              <Button
-                label="Append effects to selection"
-                icon={<ClipboardPaste size={14} aria-hidden />}
-                variant="outline"
-                disabled={isBusy || !hasEffectClipboard}
-                onClick={() => void pasteEffectsToSelection("append")}
-              />
-              <Button
-                label="Replace effects on selection"
-                icon={<ClipboardPaste size={14} aria-hidden />}
-                variant="outline"
-                disabled={isBusy || !hasEffectClipboard}
-                onClick={() => void pasteEffectsToSelection("replace")}
-              />
-              <Button
-                label="Clear effects from selection"
-                icon={<Trash2 size={14} aria-hidden />}
-                variant="outline"
-                disabled={
-                  isBusy ||
-                  !visualEntries.some(
-                    (entry) => getVideoEffects(entry.id).length > 0,
-                  )
-                }
-                onClick={() => void clearSelectedEffectStacks()}
-              />
+              <Button onClick={copyFirstEffectStack} type="button" aria-label={t("Copy first effect stack")} disabled={(isBusy || sourceEffects.length === 0)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<Copy size={14} aria-hidden />}</span>
+                <span className="truncate">{t("Copy first effect stack")}</span>
+              </Button>
+              <Button onClick={() => void pasteEffectsToSelection("append")} type="button" aria-label={t("Append effects to selection")} disabled={(isBusy || !hasEffectClipboard)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<ClipboardPaste size={14} aria-hidden />}</span>
+                <span className="truncate">{t("Append effects to selection")}</span>
+              </Button>
+              <Button onClick={() => void pasteEffectsToSelection("replace")} type="button" aria-label={t("Replace effects on selection")} disabled={(isBusy || !hasEffectClipboard)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<ClipboardPaste size={14} aria-hidden />}</span>
+                <span className="truncate">{t("Replace effects on selection")}</span>
+              </Button>
+              <Button onClick={() => void clearSelectedEffectStacks()} type="button" aria-label={t("Clear effects from selection")} disabled={(isBusy ||
+                  !hasAnyVideoEffects)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<Trash2 size={14} aria-hidden />}</span>
+                <span className="truncate">{t("Clear effects from selection")}</span>
+              </Button>
             </div>
           </div>
         </InspectorSection>
       ) : null}
 
       <InspectorSection
-        title="Selection Actions"
+        title={t("Selection Actions")}
         sectionId="batch-actions"
         defaultOpen
       >
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            label="Reset transforms"
-            icon={<RotateCcw size={14} aria-hidden />}
-            variant="outline"
-            disabled={isBusy || visualEntries.length === 0}
-            onClick={() =>
+          <Button onClick={() =>
               void updateVisualEntries("Reset selected clip transforms", (entry) => ({
                 position:
                   entry.kind === "timeline"
@@ -591,43 +617,29 @@ export function MultiClipInspector({ clipIds }: MultiClipInspectorProps): JSX.El
                 rotation: 0,
                 opacity: 1,
               }))
-            }
-          />
-          <Button
-            label={`Copy ${selectedEntries.length} selected clips`}
-            icon={<Copy size={14} aria-hidden />}
-            variant="outline"
-            disabled={isBusy || selectedEntries.length === 0}
-            onClick={copySelection}
-          />
-          <Button
-            label={`Paste clipboard at ${playheadPosition.toFixed(2)}s`}
-            icon={<ClipboardPaste size={14} aria-hidden />}
-            variant="outline"
-            disabled={isBusy || clipboardSize === 0}
-            onClick={() => void pasteClipboard()}
-          />
-          <Button
-            label={`Duplicate ${selectedEntries.length} selected clips`}
-            icon={<Copy size={14} aria-hidden />}
-            variant="outline"
-            disabled={isBusy || selectedEntries.length === 0}
-            onClick={() => void duplicateSelection()}
-          />
-          <Button
-            label="Delete selected clips"
-            icon={<Trash2 size={14} aria-hidden />}
-            variant="destructive"
-            disabled={false}
-            onClick={() => void deleteSelection()}
-            className="col-span-2"
-          />
+            } type="button" aria-label={t("Reset transforms")} disabled={(isBusy || visualEntries.length === 0)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<RotateCcw size={14} aria-hidden />}</span>
+            <span className="truncate">{t("Reset transforms")}</span>
+          </Button>
+          <Button onClick={copySelection} type="button" aria-label={(`Copy ${selectedEntries.length} selected clips`).trim() || undefined} disabled={(isBusy || selectedEntries.length === 0)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<Copy size={14} aria-hidden />}</span>
+            <span className="truncate">{t("Copy {length} selected clips", { length: selectedEntries.length })}</span>
+          </Button>
+          <PasteClipboardButton onPaste={() => void pasteClipboard()} disabled={isBusy || clipboardSize === 0} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" />
+          <Button onClick={() => void duplicateSelection()} type="button" aria-label={(`Duplicate ${selectedEntries.length} selected clips`).trim() || undefined} disabled={(isBusy || selectedEntries.length === 0)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg">
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<Copy size={14} aria-hidden />}</span>
+            <span className="truncate">{t("Duplicate {length} selected clips", { length: selectedEntries.length })}</span>
+          </Button>
+          <Button onClick={() => void deleteSelection()} type="button" aria-label={t("Delete selected clips")} disabled={(false)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] bg-status-error text-white hover:bg-status-error/90 col-span-2">
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<Trash2 size={14} aria-hidden />}</span>
+            <span className="truncate">{t("Delete selected clips")}</span>
+          </Button>
         </div>
       </InspectorSection>
 
       {timelineEntryCount >= 2 ? (
         <InspectorSection
-          title="Compound Clip"
+          title={t("Compound Clip")}
           sectionId="batch-compound"
           defaultOpen
         >
@@ -658,27 +670,27 @@ function BatchSlider({
   return (
     <div className="flex items-center gap-3">
       <span className="w-[74px] text-[12px] font-medium text-fg-3">{label}</span>
-      <ToolcraftSliderControl
-        label={label}
-        value={value}
-        min={0}
-        max={max}
-        step={1}
-        disabled={disabled}
-        showValueLabel
-        formatValue={formatValue}
-        onChange={onChange}
-        className="min-w-0 flex-1"
-      />
+      <PropertySlider ariaLabel={label}
+value={value}
+min={0}
+max={max}
+step={1}
+onChange={onChange}
+isDisabled={disabled}
+label={label}
+showValueLabel
+className="min-w-0 flex-1"
+formatValue={formatValue} />
       {mixed ? <MixedBadge /> : null}
     </div>
   );
 }
 
 function MixedBadge(): JSX.Element {
+  const t = useT();
   return (
     <span className="rounded bg-bg-3 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-fg-muted">
-      Mixed
+      {t("Mixed")}
     </span>
   );
 }
@@ -695,16 +707,18 @@ function BatchIconButton({
   disabled: boolean;
 }): JSX.Element {
   return (
-    <button
+    <ShadcnButton
+      variant="ghost"
+      size="sm"
       type="button"
       aria-label={label}
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-8 items-center justify-center rounded-[7px] border border-border bg-bg-2 text-fg-3 transition-colors hover:border-accent/50 hover:text-accent disabled:pointer-events-none disabled:opacity-40"
+      className="flex h-8 items-center justify-center rounded-[7px] border p-0 [&_svg]:size-3.5 border-border bg-bg-2 text-fg-3 transition-colors hover:border-accent/50 hover:text-accent disabled:pointer-events-none disabled:opacity-40"
     >
       <Icon size={14} aria-hidden />
-    </button>
+    </ShadcnButton>
   );
 }
 

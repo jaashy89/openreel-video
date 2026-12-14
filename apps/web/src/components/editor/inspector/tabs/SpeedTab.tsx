@@ -2,24 +2,28 @@ import React from "react";
 import type { Clip } from "@openreel/core";
 import { SpeedSection, StabilizationSection, SpeedRampSection } from "../";
 import { InspectorSection } from "../shell/InspectorSection";
+import { useT } from "@openreel/i18n/react";
 
 interface SpeedTabClip {
   id: string;
   mediaId: string;
 }
 
-export interface SpeedTabProps {
+interface SpeedTabProps {
   showVideoControls: boolean;
+  showSpeedControls?: boolean;
   selectedClip: SpeedTabClip | null;
 }
 
 export const SpeedTab: React.FC<SpeedTabProps> = ({
   showVideoControls,
+  showSpeedControls = showVideoControls,
   selectedClip,
 }) => {
+  const t = useT();
   return (
     <>
-      {showVideoControls &&
+      {showSpeedControls &&
         selectedClip &&
         !selectedClip.mediaId.startsWith("text-") &&
         !selectedClip.mediaId.startsWith("shape-") &&
@@ -27,7 +31,7 @@ export const SpeedTab: React.FC<SpeedTabProps> = ({
         !selectedClip.mediaId.startsWith("sticker-") && (
           <>
             <InspectorSection
-              title="Speed & Direction"
+              title={t("Speed & Direction")}
               sectionId="speed"
               defaultOpen={false}
             >
@@ -42,7 +46,7 @@ export const SpeedTab: React.FC<SpeedTabProps> = ({
         !selectedClip.mediaId.startsWith("svg-") &&
         !selectedClip.mediaId.startsWith("sticker-") && (
           <InspectorSection
-            title="Stabilization"
+            title={t("Stabilization")}
             sectionId="stabilization"
             defaultOpen={false}
           >
@@ -56,7 +60,7 @@ export const SpeedTab: React.FC<SpeedTabProps> = ({
         !selectedClip.mediaId.startsWith("svg-") &&
         !selectedClip.mediaId.startsWith("sticker-") && (
           <InspectorSection
-            title="Speed Curves"
+            title={t("Speed Curves")}
             sectionId="speed-curves"
             defaultOpen={false}
           >

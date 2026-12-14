@@ -15,25 +15,29 @@ import {
   ChevronDown,
   ChevronRight,
 } from "@/icons/lucide-compat";
-import { ToolcraftButton as Button } from "@openreel/ui";
-import { ToolcraftCard as Card } from "@openreel/ui";
-import { ToolcraftIconButton as IconButton } from "@openreel/ui";
-import { ToolcraftText as Text } from "@openreel/ui";
+import { Button, cn } from "@openreel/ui";
+import { Card } from "@openreel/ui";
+
+
+import { editClipSpeed, type ClipSpeedChange } from "../../../services/clip-speed-edit";
 import { PropertySlider } from "./shell/PropertySlider";
 import { useProjectStore } from "../../../stores/project-store";
 import { useTimelineStore } from "../../../stores/timeline-store";
 import {
   getSpeedEngine,
   type SpeedKeyframe,
+  type Clip,
   SPEED_MIN,
   SPEED_MAX,
   SPEED_CURVE_PRESETS,
 } from "@openreel/core";
+import { useT } from "@openreel/i18n/react";
 
 interface ClipLike {
   id: string;
   startTime: number;
   duration: number;
+  metadata?: Clip["metadata"];
 }
 
 interface SpeedRampSectionProps {
@@ -73,6 +77,7 @@ const SpeedCurveCanvas: React.FC<{
   onRemoveKeyframe,
   onMoveKeyframe,
 }) => {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hoveredKeyframe, setHoveredKeyframe] = useState<string | null>(null);
   const [draggingKeyframe, setDraggingKeyframe] = useState<string | null>(null);
@@ -371,13 +376,14 @@ const SpeedCurveCanvas: React.FC<{
         }`}
       />
       <div className="absolute bottom-1 right-1 text-[8px] text-fg-3 pointer-events-none">
-        Click to add • Drag to move • Click a point to remove
+        {t("Click to add • Drag to move • Click a point to remove")}
       </div>
     </div>
   );
 };
 
 export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
+  const t = useT();
   const playheadPosition = useTimelineStore((state) => state.playheadPosition);
   const speedEngine = useMemo(() => getSpeedEngine(), []);
 
@@ -388,49 +394,53 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
     speedEngine.initializeClip(clip.id, clip.duration);
   }, [clip.id, clip.duration, speedEngine]);
 
-  const speedData = useMemo(() => {
-    return speedEngine.getClipSpeedData(clip.id);
-  }, [clip.id, speedEngine]);
+  const savedClip = useProjectStore(state => state.getClip(clip.id));
+  const currentSpeed = savedClip?.speed ?? 1;
+  const isReverse = savedClip?.reversed ?? false;
+  const keyframes = savedClip?.speedKeyframes ?? [];
+  const freezeFrames = savedClip?.freezeFrames ?? [];
+  const pitchCorrection = savedClip?.pitchCorrection ?? true;
+  const queue = useRef(Promise.resolve());
+  const applyEdit = useCallback((changes: ClipSpeedChange) => {
+    const owner = useProjectStore.getState().actionHistory;
+    const projectId = useProjectStore.getState().project.id;
+    queue.current = queue.current.catch(() => {}).then(async () => {
+      if (useProjectStore.getState().actionHistory !== owner) return;
+      await editClipSpeed(projectId, clip.id, changes, true);
+    });
+    return queue.current;
+  }, [clip.id]);
 
-  const currentSpeed = speedData?.baseSpeed ?? 1;
-  const isReverse = speedData?.reverse ?? false;
-  const keyframes = speedData?.keyframes ?? [];
-  const freezeFrames = speedData?.freezeFrames ?? [];
-  const pitchCorrection = speedData?.pitchCorrection ?? true;
+  // Rebuild the editable curves from the project after undo, redo or reopen.
+  useEffect(() => {
+    if (!savedClip) return;
+    const span = Math.max(0, savedClip.outPoint - savedClip.inPoint);
+    speedEngine.setClipSpeed(clip.id, currentSpeed, span);
+    speedEngine.setReverse(clip.id, isReverse, span);
+    const data = speedEngine.getClipSpeedData(clip.id);
+    if (!data) return;
+    data.keyframes = (savedClip.speedKeyframes ?? []).map(k => ({ ...k }));
+    data.freezeFrames = (savedClip.freezeFrames ?? []).map(f => ({ ...f }));
+    data.pitchCorrection = pitchCorrection;
+  }, [clip.id, savedClip, currentSpeed, isReverse, pitchCorrection, speedEngine]);
 
-  const handleSpeedChange = useCallback(
-    (speed: number) => {
-      speedEngine.setClipSpeed(clip.id, speed, clip.duration);
-      {
-        const rampData = speedEngine.getClipSpeedData(clip.id);
-        void useProjectStore.getState().executeAction({
-          type: "speed/setRampData",
-          id: crypto.randomUUID(),
-          timestamp: Date.now(),
-          params: {
-            clipId: clip.id,
-            keyframes: rampData?.keyframes,
-            freezeFrames: rampData?.freezeFrames,
-            pitchCorrection: rampData?.pitchCorrection,
-          },
-        });
-      }
-    },
-    [clip.id, clip.duration, speedEngine],
-  );
-
-  const handleReverseToggle = useCallback(() => {
-    speedEngine.setReverse(clip.id, !isReverse, clip.duration);
-    useProjectStore.setState((state) => ({
-      project: { ...state.project, modifiedAt: Date.now() },
-    }));
-  }, [clip.id, clip.duration, isReverse, speedEngine]);
+  const handleSpeedChange = (speed: number) => { void applyEdit({ speed }); };
+  const handleReverseToggle = () => { void applyEdit({ reversed: !isReverse }); };
 
   const handlePitchCorrectionToggle = useCallback(() => {
     speedEngine.setPitchCorrection(clip.id, !pitchCorrection);
-    useProjectStore.setState((state) => ({
-      project: { ...state.project, modifiedAt: Date.now() },
-    }));
+    const rampData = speedEngine.getClipSpeedData(clip.id);
+    void useProjectStore.getState().executeAction({
+      type: "speed/setRampData",
+      id: crypto.randomUUID(),
+      timestamp: Date.now(),
+      params: {
+        clipId: clip.id,
+        keyframes: rampData?.keyframes,
+        freezeFrames: rampData?.freezeFrames,
+        pitchCorrection: !pitchCorrection,
+      },
+    });
   }, [clip.id, pitchCorrection, speedEngine]);
 
   const handleAddKeyframe = useCallback(
@@ -572,19 +582,17 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
     [clip.id, clip.duration, keyframes, speedEngine],
   );
 
-  const handleReset = useCallback(() => {
-    speedEngine.setClipSpeed(clip.id, 1, clip.duration);
-    speedEngine.setReverse(clip.id, false, clip.duration);
-    keyframes.forEach((kf) => speedEngine.removeSpeedKeyframe(clip.id, kf.id));
-    freezeFrames.forEach((ff) => speedEngine.removeFreezeFrame(clip.id, ff.id));
-    useProjectStore.setState((state) => ({
-      project: { ...state.project, modifiedAt: Date.now() },
-    }));
-  }, [clip.id, clip.duration, keyframes, freezeFrames, speedEngine]);
+  const handleReset = async () => {
+    await applyEdit({ speed: 1 });
+    await applyEdit({ reversed: false });
+    if (!useProjectStore.getState().getClip(clip.id)) return;
+    await useProjectStore.getState().executeAction({
+      type: "speed/setRampData", id: crypto.randomUUID(), timestamp: Date.now(),
+      params: { clipId: clip.id, keyframes: [], freezeFrames: [], pitchCorrection: true },
+    });
+  };
 
-  const effectiveDuration = useMemo(() => {
-    return speedEngine.getEffectiveDuration(clip.id);
-  }, [clip.id, speedEngine, currentSpeed, keyframes]);
+  const effectiveDuration = savedClip?.duration ?? clip.duration;
 
   const formatDuration = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
@@ -593,93 +601,69 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
   };
 
   return (
-    <div className="space-y-3">
-      <Card variant="muted" padding={2} className="border border-border">
-        <Text type="supporting" color="secondary" className="text-[10px]">
-          Effective duration: {formatDuration(effectiveDuration)}
-        </Text>
+    <fieldset className="min-w-0 space-y-3 border-0 p-0">
+      <Card className="min-w-0 rounded-[7px] shadow-none bg-bg-2 text-fg p-2 border border-border">
+        <span className="text-fg-2 font-normal text-[10px]">
+          {t("Effective duration:")} {formatDuration(effectiveDuration)}
+        </span>
       </Card>
 
       <div className="space-y-2">
         <PropertySlider
-          label="Playback Speed"
-          min={Math.log(SPEED_MIN)}
-          max={Math.log(SPEED_MAX)}
+          label={t("Playback Speed")}
+          min={SPEED_MIN}
+          max={SPEED_MAX}
           step={0.01}
-          value={Math.log(currentSpeed)}
-          onChange={(value: number) => handleSpeedChange(Math.exp(value))}
-          formatValue={() => `${currentSpeed.toFixed(2)}x`}
+          value={currentSpeed}
+          onChange={handleSpeedChange}
+          formatValue={value => `${value.toFixed(2)}x`}
         />
         <div className="flex justify-between">
-          <Text type="supporting" color="secondary" className="text-[8px]">0.1x</Text>
-          <Text type="supporting" color="secondary" className="text-[8px]">1x</Text>
-          <Text type="supporting" color="secondary" className="text-[8px]">20x</Text>
+          <span className="text-fg-2 font-normal text-[8px]">0.1x</span>
+          <span className="text-fg-2 font-normal text-[8px]">1x</span>
+          <span className="text-fg-2 font-normal text-[8px]">20x</span>
         </div>
       </div>
 
       <div className="grid grid-cols-4 gap-1">
         {SPEED_PRESETS.map((preset) => (
-          <Button
-            key={preset.id}
-            label={preset.name}
-            variant={Math.abs(currentSpeed - preset.speed) < 0.01 ? "primary" : "secondary"}
-            size="sm"
-            onClick={() => handleSpeedChange(preset.speed)}
-            className="text-[9px]"
-          />
+          <Button key={preset.id} onClick={() => handleSpeedChange(preset.speed)} type="button" aria-label={(preset.name).trim() || undefined} className={cn("inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 px-2.5 text-[12px]", (Math.abs(currentSpeed - preset.speed) < 0.01 ? "bg-accent text-accent-fg hover:bg-accent/90" : "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg"), "text-[9px]")}>
+            {(preset.name) ? <span className="truncate">{preset.name}</span> : null}
+          </Button>
         ))}
       </div>
 
       <div className="flex gap-2">
-        <Button
-          label="Reverse"
-          icon={<RotateCcw size={12} aria-hidden />}
-          variant={isReverse ? "primary" : "secondary"}
-          size="sm"
-          onClick={handleReverseToggle}
-          className="flex-1"
-        />
-        <Button
-          label="Pitch Correct"
-          variant={pitchCorrection ? "primary" : "secondary"}
-          size="sm"
-          onClick={handlePitchCorrectionToggle}
-          className="flex-1"
-        />
+        <Button onClick={handleReverseToggle} type="button" aria-label={t("Reverse")} className={cn("inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 px-2.5 text-[12px]", (isReverse ? "bg-accent text-accent-fg hover:bg-accent/90" : "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg"), "flex-1")}>
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<RotateCcw size={12} aria-hidden />}</span>
+          <span className="truncate">{t("Reverse")}</span>
+        </Button>
+        <Button onClick={handlePitchCorrectionToggle} type="button" aria-label={t("Pitch Correct")} className={cn("inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 px-2.5 text-[12px]", (pitchCorrection ? "bg-accent text-accent-fg hover:bg-accent/90" : "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg"), "flex-1")}>
+          <span className="truncate">{t("Pitch Correct")}</span>
+        </Button>
       </div>
 
       <div className="space-y-1.5">
-        <Text type="supporting" color="secondary" weight="bold" className="text-[10px]">
-          Speed Curve Presets
-        </Text>
+        <span className="text-fg-2 font-bold text-[10px]">
+          {t("Speed Curve Presets")}
+        </span>
         <div className="grid grid-cols-2 gap-1">
           {SPEED_CURVE_PRESETS.map((preset) => (
-            <Button
-              key={preset.id}
-              label={preset.name}
-              variant="secondary"
-              size="sm"
-              onClick={() => handleApplyCurvePreset(preset.id)}
-              className="justify-start text-[9px]"
-            />
+            <Button key={preset.id} onClick={() => handleApplyCurvePreset(preset.id)} type="button" aria-label={(preset.name).trim() || undefined} className="inline-flex min-w-0 items-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg justify-start text-[9px]">
+              {(preset.name) ? <span className="truncate">{preset.name}</span> : null}
+            </Button>
           ))}
         </div>
       </div>
 
-      <Button
-        label={`Speed Ramping${keyframes.length > 0 ? ` (${keyframes.length} keyframes)` : ""}`}
-        icon={
-          showCurve ? (
+      <Button onClick={() => setShowCurve(!showCurve)} type="button" aria-label={(`Speed Ramping${keyframes.length > 0 ? ` (${keyframes.length} keyframes)` : ""}`).trim() || undefined} className="inline-flex min-w-0 items-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] bg-transparent text-fg-2 hover:bg-bg-2 hover:text-fg w-full justify-start">
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center">{showCurve ? (
             <ChevronDown size={12} aria-hidden />
           ) : (
             <ChevronRight size={12} aria-hidden />
-          )
-        }
-        variant="ghost"
-        size="sm"
-        onClick={() => setShowCurve(!showCurve)}
-        className="w-full justify-start"
-      />
+          )}</span>
+        <span className="truncate">{(keyframes.length > 0 ? t("Speed Ramping ({length} keyframes)", { length: String(keyframes.length) }) : t("Speed Ramping"))}</span>
+      </Button>
 
       {showCurve && (
         <div className="space-y-2">
@@ -695,29 +679,20 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
           {keyframes.length > 0 && (
             <div className="space-y-1 max-h-24 overflow-y-auto">
               {keyframes.map((kf, index) => (
-                <Card
-                  key={kf.id}
-                  variant="muted"
-                  padding={2}
-                  className="flex items-center gap-2"
+                <Card key={kf.id} className="min-w-0 rounded-[7px] border shadow-none border-transparent bg-bg-2 text-fg p-2 flex items-center gap-2"
                 >
-                  <Text type="supporting" color="secondary" className="text-[9px]">
+                  <span className="text-fg-2 font-normal text-[9px]">
                     #{index + 1}
-                  </Text>
-                  <Text type="supporting" color="secondary" className="text-[9px]">
+                  </span>
+                  <span className="text-fg-2 font-normal text-[9px]">
                     {kf.time.toFixed(2)}s
-                  </Text>
-                  <Text type="supporting" color="primary" className="text-[9px] font-mono">
+                  </span>
+                  <span className="text-fg font-normal text-[9px] font-mono">
                     {kf.speed.toFixed(2)}x
-                  </Text>
-                  <IconButton
-                    label="Remove speed keyframe"
-                    icon={<Trash2 size={10} aria-hidden />}
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleRemoveKeyframe(kf.id)}
-                    className="ml-auto text-fg-3 hover:text-red-400"
-                  />
+                  </span>
+                  <Button variant="ghost" size="icon-sm" onClick={() => handleRemoveKeyframe(kf.id)} type="button" aria-label={t("Remove speed keyframe")} title={t("Remove speed keyframe")} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent hover:bg-bg-2 ml-auto text-fg-3 hover:text-red-400">
+                    {<Trash2 size={10} aria-hidden />}
+                  </Button>
                 </Card>
               ))}
             </div>
@@ -725,57 +700,38 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
         </div>
       )}
 
-      <Button
-        label={`Freeze Frames${freezeFrames.length > 0 ? ` (${freezeFrames.length} freeze)` : ""}`}
-        icon={
-          isExpanded ? (
+      <Button onClick={() => setIsExpanded(!isExpanded)} type="button" aria-label={(`Freeze Frames${freezeFrames.length > 0 ? ` (${freezeFrames.length} freeze)` : ""}`).trim() || undefined} className="inline-flex min-w-0 items-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] bg-transparent text-fg-2 hover:bg-bg-2 hover:text-fg w-full justify-start">
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center">{isExpanded ? (
             <ChevronDown size={12} aria-hidden />
           ) : (
             <ChevronRight size={12} aria-hidden />
-          )
-        }
-        variant="ghost"
-        size="sm"
-        onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full justify-start"
-      />
+          )}</span>
+        <span className="truncate">{(freezeFrames.length > 0 ? t("Freeze Frames ({length} freeze)", { length: String(freezeFrames.length) }) : t("Freeze Frames"))}</span>
+      </Button>
 
       {isExpanded && (
         <div className="space-y-2">
-          <Button
-            label="Add Freeze Frame at Playhead"
-            icon={<Pause size={12} aria-hidden />}
-            variant="primary"
-            size="sm"
-            onClick={handleCreateFreezeFrame}
-            className="w-full"
-          />
+          <Button onClick={handleCreateFreezeFrame} type="button" aria-label={t("Add Freeze Frame at Playhead")} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] bg-accent text-accent-fg hover:bg-accent/90 w-full">
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<Pause size={12} aria-hidden />}</span>
+            <span className="truncate">{t("Add Freeze Frame at Playhead")}</span>
+          </Button>
 
           {freezeFrames.length > 0 && (
             <div className="space-y-1 max-h-24 overflow-y-auto">
               {freezeFrames.map((ff) => (
-                <Card
-                  key={ff.id}
-                  variant="muted"
-                  padding={2}
-                  className="flex items-center gap-2"
+                <Card key={ff.id} className="min-w-0 rounded-[7px] border shadow-none border-transparent bg-bg-2 text-fg p-2 flex items-center gap-2"
                 >
                   <Pause size={10} className="text-primary" aria-hidden />
-                  <Text type="supporting" color="secondary" className="text-[9px]">
+                  <span className="text-fg-2 font-normal text-[9px]">
                     {ff.startTime.toFixed(2)}s
-                  </Text>
-                  <Text type="supporting" color="secondary" className="text-[9px]">for</Text>
-                  <Text type="supporting" color="primary" className="text-[9px] font-mono">
+                  </span>
+                  <span className="text-fg-2 font-normal text-[9px]">{t("for")}</span>
+                  <span className="text-fg font-normal text-[9px] font-mono">
                     {ff.duration.toFixed(1)}s
-                  </Text>
-                  <IconButton
-                    label="Remove freeze frame"
-                    icon={<Trash2 size={10} aria-hidden />}
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleRemoveFreezeFrame(ff.id)}
-                    className="ml-auto text-fg-3 hover:text-red-400"
-                  />
+                  </span>
+                  <Button variant="ghost" size="icon-sm" onClick={() => handleRemoveFreezeFrame(ff.id)} type="button" aria-label={t("Remove freeze frame")} title={t("Remove freeze frame")} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent hover:bg-bg-2 ml-auto text-fg-3 hover:text-red-400">
+                    {<Trash2 size={10} aria-hidden />}
+                  </Button>
                 </Card>
               ))}
             </div>
@@ -783,16 +739,10 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
         </div>
       )}
 
-      <Button
-        label="Reset Speed & Effects"
-        icon={<RotateCcw size={12} aria-hidden />}
-        variant="secondary"
-        size="sm"
-        onClick={handleReset}
-        className="w-full text-red-400"
-      />
-    </div>
+      <Button onClick={handleReset} type="button" aria-label={t("Reset Speed & Effects")} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] border border-border bg-bg-2 hover:bg-bg-3 hover:text-fg w-full text-red-400">
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<RotateCcw size={12} aria-hidden />}</span>
+        <span className="truncate">{t("Reset Speed & Effects")}</span>
+      </Button>
+    </fieldset>
   );
 };
-
-export default SpeedRampSection;

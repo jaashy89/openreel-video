@@ -1,7 +1,36 @@
 import type { TransitionType, TransitionParams } from "../types/effects";
-import type { Transition, Clip, Track, TransitionEdge } from "../types/timeline";
+import { TRANSITION_TYPES } from "../types/effects";
+import { isMaskTransition } from "./transition-masks";
+import { getDefaultTransitionParams } from "./transition-default-params";
+import { getMorphCutRegistry } from "./morph-cut/registry";
+import {
+  crossZoomPlan,
+  cubeSpinPlan,
+  flipOverPlan,
+  pagePeelPlan,
+  splitPlan,
+  type DrawPlan,
+} from "./transition-plans";
+import {
+  createExtraRenderScratch,
+  renderAdditiveDissolve,
+  renderDrawPlan,
+  renderFilmDissolve,
+  renderMaskTransition,
+  type ExtraRenderScratch,
+} from "./transition-extra-render";
+import { buildGpuTransitionSpec } from "./transition-gpu-spec";
+import type { GpuTransitionRenderer } from "./transition-gpu-renderer";
+import type {
+  Transition,
+  Clip,
+  Track,
+  TransitionEdge,
+} from "../types/timeline";
 
-export interface TransitionRenderResult {
+export { getDefaultTransitionParams };
+
+interface TransitionRenderResult {
   frame: ImageBitmap;
   processingTime: number;
   gpuAccelerated: boolean;
@@ -14,13 +43,35 @@ export interface TransitionValidationResult {
   warning?: string;
 }
 
-export interface TransitionEngineConfig {
+interface TransitionEngineConfig {
   width: number;
   height: number;
   useGPU?: boolean;
 }
 
 type EasingFunction = (t: number) => number;
+
+/** Maps eased progress 0..1 into the transition's custom start / end percentage range. */
+export function mapTransitionRange(progress: number, params: Record<string, unknown>): number {
+  const start = typeof params.startPct === "number" && Number.isFinite(params.startPct) ? params.startPct : 0;
+  const end = typeof params.endPct === "number" && Number.isFinite(params.endPct) ? params.endPct : 100;
+  if (start === 0 && end === 100) return progress;
+  const lo = Math.max(0, Math.min(100, start)) / 100;
+  const hi = Math.max(0, Math.min(100, end)) / 100;
+  return lo + (hi - lo) * progress;
+}
+
+/**
+ * True when the user (or a benchmark) pinned transitions to the Canvas2D renderer:
+ * localStorage "openreel-transition-renderer" = "canvas2d". The GPU path is the default wherever WebGPU exists.
+ */
+function canvas2dTransitionsForced(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem("openreel-transition-renderer") === "canvas2d";
+  } catch {
+    return false;
+  }
+}
 
 export class TransitionEngine {
   private canvas: OffscreenCanvas | null = null;
@@ -35,12 +86,24 @@ export class TransitionEngine {
   private scratchACtx: OffscreenCanvasRenderingContext2D | null = null;
   private scratchB: OffscreenCanvas | null = null;
   private scratchBCtx: OffscreenCanvasRenderingContext2D | null = null;
+  private readonly mosaicInputs: { A?: OffscreenCanvas; B?: OffscreenCanvas } = {};
   private pixelScratch: OffscreenCanvas | null = null;
   private pixelScratchCtx: OffscreenCanvasRenderingContext2D | null = null;
+  private crossZoomCanvas: OffscreenCanvas | null = null;
+  private extraScratch: ExtraRenderScratch = createExtraRenderScratch();
+  // WebGPU path (transition-gpu-*.ts): shots are uploaded once and the transition is one GPU pass into a WebGPU canvas,
+  // so there are no scratch canvases and no bitmap round trips. The Canvas2D code below stays the fallback (no WebGPU,
+  // a lost device, a shot WebGPU cannot take) and the reference the GPU shaders are tested against.
+  private readonly useGpu: boolean | undefined;
+  private gpu: GpuTransitionRenderer | null = null;
+  private gpuInit: Promise<boolean> | null = null;
+  /** Which renderer drew the last frame (tests, the perf trace and the export log read it). */
+  lastRenderPath: "gpu" | "canvas2d" | null = null;
 
   constructor(config: TransitionEngineConfig) {
     this.width = config.width;
     this.height = config.height;
+    this.useGpu = canvas2dTransitionsForced() ? false : config.useGPU;
     // Lazy initialization for environments without OffscreenCanvas (e.g., Node.js tests)
     this.initializeCanvas();
   }
@@ -107,7 +170,11 @@ export class TransitionEngine {
 
     let scratch = slot === "A" ? this.scratchA : this.scratchB;
     let scratchCtx = slot === "A" ? this.scratchACtx : this.scratchBCtx;
-    if (!scratch || scratch.width !== this.width || scratch.height !== this.height) {
+    if (
+      !scratch ||
+      scratch.width !== this.width ||
+      scratch.height !== this.height
+    ) {
       scratch = new OffscreenCanvas(this.width, this.height);
       scratchCtx = scratch.getContext("2d");
       if (slot === "A") {
@@ -141,6 +208,101 @@ export class TransitionEngine {
     return scratch;
   }
 
+  /**
+   * Creates the WebGPU renderer (once). Resolves true when transitions will draw on the GPU, false when they use
+   * Canvas2D (no WebGPU in this browser, `useGPU: false`, or the device could not be created).
+   */
+  ensureGpu(): Promise<boolean> {
+    if (this.useGpu === false || typeof OffscreenCanvas === "undefined" || typeof navigator === "undefined" || !(navigator as { gpu?: unknown }).gpu) {
+      return Promise.resolve(false);
+    }
+    if (this.gpuInit) return this.gpuInit;
+    const init: Promise<boolean> = import("./transition-gpu-renderer")
+      .then(({ GpuTransitionRenderer: Renderer }) => Renderer.create(this.width, this.height, this.useGpu === true))
+      .then((renderer) => {
+        // dispose() ran while the device was being created: nothing owns this renderer any more.
+        if (this.gpuInit !== init) {
+          renderer?.dispose();
+          return false;
+        }
+        this.gpu = renderer;
+        renderer?.resize(this.width, this.height);
+        return renderer !== null;
+      })
+      .catch(() => false);
+    this.gpuInit = init;
+    return init;
+  }
+
+  /** True while transitions draw on the GPU. */
+  isGpuActive(): boolean {
+    return this.gpu?.usable === true;
+  }
+
+  private gpuSpec(transition: Transition, eased: number) {
+    return buildGpuTransitionSpec(transition, eased, this.width, this.height, (t, p) => this.planFor(t, p));
+  }
+
+  /** Draws the frame on the GPU and returns the canvas it is in, or null when the Canvas2D path has to draw it. */
+  private async renderOnGpu(
+    outgoing: CanvasImageSource,
+    incoming: CanvasImageSource,
+    transition: Transition,
+    eased: number,
+  ): Promise<OffscreenCanvas | null> {
+    if (!(await this.ensureGpu())) return null;
+    const gpu = this.gpu;
+    if (!gpu || !gpu.usable) return null;
+    try {
+      const spec = this.gpuSpec(transition, eased);
+      if (!spec || !(await gpu.prepare(spec))) return null;
+      if (spec.kind === "pixel" && spec.shader === "pixelate" && (spec.v[0] > 1 || spec.v[1] > 1)) {
+        // The browser's minification filter varies across graphics backends. Make the
+        // same tiny source mosaics as Canvas2D, then composite and enlarge them on the GPU.
+        const w = Math.round(this.width / spec.v[0]);
+        const h = Math.round(this.height / spec.v[1]);
+        outgoing = this.mosaicInput(outgoing, "A", w, h);
+        incoming = this.mosaicInput(incoming, "B", w, h);
+      }
+      return gpu.draw(spec, outgoing, incoming, eased) ? gpu.canvas : null;
+    } catch (error) {
+      console.warn("[TransitionEngine] GPU transition failed, drawing with Canvas2D:", error);
+      return null;
+    }
+  }
+
+  /**
+   * Runs the transition once on 2x2 stand-in frames so the engine-sized scratch canvases, 2D contexts and the
+   * transition's own buffers exist before its first real frame (allocating them is the engine-side cost of a
+   * transition's first frame). Never shown or exported: the result canvas is overwritten by the next real render, so
+   * call it only while no transition is being rendered. Morph Cut is skipped (its frames come from an analysis).
+   */
+  async warmUp(transition: Transition): Promise<boolean> {
+    if (!this.canvas || !this.ctx || typeof OffscreenCanvas === "undefined" || transition.type === "morphCut") {
+      return false;
+    }
+    if (await this.ensureGpu()) {
+      const spec = this.gpuSpec(transition, this.easedProgress(transition, 0.5));
+      if (spec && this.gpu && (await this.gpu.warm(spec))) return true;
+    }
+    const standIn = (shade: string) => {
+      const c = new OffscreenCanvas(2, 2);
+      const ctx = c.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, 0, 2, 2);
+      }
+      return c;
+    };
+    try {
+      await this.renderOnCanvas2d(standIn("#000"), standIn("#fff"), transition, this.easedProgress(transition, 0.5));
+      this.ctx.clearRect(0, 0, this.width, this.height);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async renderTransition(
     outgoingFrame: CanvasImageSource,
     incomingFrame: CanvasImageSource,
@@ -159,7 +321,7 @@ export class TransitionEngine {
     return {
       frame,
       processingTime: performance.now() - startTime,
-      gpuAccelerated: false, // Canvas 2D is not GPU accelerated
+      gpuAccelerated: this.lastRenderPath === "gpu",
     };
   }
 
@@ -175,10 +337,29 @@ export class TransitionEngine {
       );
     }
     const clampedProgress = Math.max(0, Math.min(1, progress));
-    const easedProgress = this.applyEasing(
-      clampedProgress,
-      transition.params.curve as string,
-    );
+    const easedProgress = this.easedProgress(transition, clampedProgress);
+
+    const onGpu = await this.renderOnGpu(outgoingFrame, incomingFrame, transition, easedProgress);
+    if (onGpu) {
+      this.lastRenderPath = "gpu";
+      return onGpu;
+    }
+    return this.renderOnCanvas2d(outgoingFrame, incomingFrame, transition, easedProgress);
+  }
+
+  /** The Canvas2D renderers: the fallback of the GPU path and the reference its shaders are tested against. */
+  private async renderOnCanvas2d(
+    outgoingFrame: CanvasImageSource,
+    incomingFrame: CanvasImageSource,
+    transition: Transition,
+    easedProgress: number,
+  ): Promise<OffscreenCanvas> {
+    if (!this.canvas || !this.ctx) {
+      throw new Error(
+        "Canvas not available. Rendering requires a browser environment.",
+      );
+    }
+    this.lastRenderPath = "canvas2d";
 
     // Letterbox both inputs to the engine canvas first so a clip whose aspect
     // differs from the project (e.g. a portrait clip in a landscape project)
@@ -400,11 +581,128 @@ export class TransitionEngine {
           (transition.params.angle as number) ?? 0,
         );
         break;
+      case "morphCut":
+        await this.renderMorphCut(outgoing, incoming, easedProgress, transition);
+        break;
+      case "filmDissolve":
+        renderFilmDissolve(this.getContext(), this.extraScratch, outgoing, incoming, easedProgress, this.width, this.height);
+        break;
+      case "additiveDissolve":
+        renderAdditiveDissolve(this.getContext(), outgoing, incoming, easedProgress, this.width, this.height);
+        break;
+      case "crossZoom": {
+        // The running mean blends up to 24 layers. An 8-bit software canvas rounds each
+        // layer, shifting even flat colours. Accumulate in half float where available.
+        this.crossZoomCanvas ??= new OffscreenCanvas(this.width, this.height);
+        const options = { colorSpace: "srgb", colorType: "float16" } as CanvasRenderingContext2DSettings;
+        const ctx = this.crossZoomCanvas.getContext("2d", options) ?? this.getContext();
+        ctx.clearRect(0, 0, this.width, this.height);
+        renderDrawPlan(ctx, this.planFor(transition, easedProgress), outgoing, incoming, this.width, this.height);
+        return ctx.canvas;
+      }
+      case "cubeSpin":
+      case "flipOver":
+      case "split":
+      case "pagePeel":
+        renderDrawPlan(
+          this.getContext(),
+          this.planFor(transition, easedProgress),
+          outgoing,
+          incoming,
+          this.width,
+          this.height,
+        );
+        break;
       default:
-        await this.renderCrossfade(outgoing, incoming, easedProgress);
+        if (isMaskTransition(transition.type)) {
+          renderMaskTransition(
+            this.getContext(),
+            this.extraScratch,
+            transition.type,
+            { ...getDefaultTransitionParams(transition.type), ...transition.params },
+            outgoing,
+            incoming,
+            easedProgress,
+            this.width,
+            this.height,
+          );
+        } else {
+          await this.renderCrossfade(outgoing, incoming, easedProgress);
+        }
     }
 
     return this.canvas;
+  }
+
+  /** The draw plan of a geometric transition (cube spin, flip over, split, cross zoom, page peel) at eased progress. */
+  private planFor(transition: Transition, progress: number): DrawPlan {
+    const params = { ...getDefaultTransitionParams(transition.type), ...transition.params } as Record<string, unknown>;
+    const size = { width: this.width, height: this.height, progress };
+    const border = { borderWidth: Number(params.borderWidth) || 0, borderColor: String(params.borderColor ?? "#ffffff") };
+    switch (transition.type) {
+      case "cubeSpin":
+        return cubeSpinPlan({ ...size, ...border, direction: String(params.direction ?? "left") });
+      case "flipOver":
+        return flipOverPlan({ ...size, ...border, direction: String(params.direction ?? "left") });
+      case "split":
+        return splitPlan({ ...size, ...border, orientation: String(params.orientation ?? "horizontal"), reverse: params.reverse === true });
+      case "crossZoom":
+        return crossZoomPlan({ ...size, center: (params.center as { x: number; y: number } | undefined) ?? { x: 0.5, y: 0.5 }, intensity: Number(params.intensity ?? 1) });
+      default:
+        return pagePeelPlan({ ...size, corner: String(params.corner ?? "bottomRight"), shadow: Number(params.shadow ?? 0.55) });
+    }
+  }
+
+  /** How the last Morph Cut frame was produced: "gpu" | "cpu" | "dissolve" (not analysed yet, failed or no pixels). */
+  lastMorphCutPath: "gpu" | "cpu" | "dissolve" | null = null;
+  private morphScratch: [OffscreenCanvas | null, OffscreenCanvas | null] = [null, null];
+
+  private readPixels(source: CanvasImageSource, slot: 0 | 1): ImageData | null {
+    if (typeof OffscreenCanvas === "undefined") return null;
+    let canvas = this.morphScratch[slot];
+    if (!canvas || canvas.width !== this.width || canvas.height !== this.height) {
+      canvas = new OffscreenCanvas(this.width, this.height);
+      this.morphScratch[slot] = canvas;
+    }
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.drawImage(source, 0, 0, this.width, this.height);
+    return ctx.getImageData(0, 0, this.width, this.height);
+  }
+
+  /**
+   * Morph Cut: the outgoing and incoming frames are warped toward each other through the analysed displacement
+   * fields and cross dissolved (see morph-cut/render.ts). Until the analysis has finished, when it failed, or when
+   * the field does not fit this frame, it is a cross dissolve.
+   */
+  private async renderMorphCut(outgoing: CanvasImageSource, incoming: CanvasImageSource, progress: number, transition: Transition): Promise<void> {
+    this.lastMorphCutPath = "dissolve";
+    const analysis = getMorphCutRegistry().resolve(transition.id);
+    if (!analysis?.field || progress <= 0 || progress >= 1) {
+      await this.renderCrossfade(outgoing, incoming, progress);
+      return;
+    }
+    try {
+      const { renderMorphFrame, fieldFitsFrame } = await import("./morph-cut/render");
+      if (!fieldFitsFrame(analysis.field, this.width, this.height)) {
+        await this.renderCrossfade(outgoing, incoming, progress);
+        return;
+      }
+      const a = this.readPixels(outgoing, 0);
+      const b = this.readPixels(incoming, 1);
+      if (!a || !b) {
+        await this.renderCrossfade(outgoing, incoming, progress);
+        return;
+      }
+      const result = await renderMorphFrame(analysis, { width: a.width, height: a.height, data: a.data }, { width: b.width, height: b.height, data: b.data }, progress);
+      this.getContext().putImageData(new ImageData(result.data as Uint8ClampedArray<ArrayBuffer>, this.width, this.height), 0, 0);
+      this.lastMorphCutPath = result.path;
+    } catch (error) {
+      console.warn("[TransitionEngine] Morph Cut render failed, cross dissolving:", error);
+      this.getContext().clearRect(0, 0, this.width, this.height);
+      await this.renderCrossfade(outgoing, incoming, progress);
+    }
   }
 
   private async renderCrossfade(
@@ -537,11 +835,7 @@ export class TransitionEngine {
     const featherSize = Math.max(1, length * softness * 0.25);
     const slices = 20;
 
-    const drawRegion = (
-      start: number,
-      end: number,
-      alpha: number,
-    ): void => {
+    const drawRegion = (start: number, end: number, alpha: number): void => {
       const clampedStart = Math.max(0, Math.min(length, start));
       const clampedEnd = Math.max(0, Math.min(length, end));
       if (clampedEnd <= clampedStart || alpha <= 0) return;
@@ -563,7 +857,8 @@ export class TransitionEngine {
       drawRegion(0, featherStart, 1);
       for (let index = 0; index < slices; index += 1) {
         const start = featherStart + (edge - featherStart) * (index / slices);
-        const end = featherStart + (edge - featherStart) * ((index + 1) / slices);
+        const end =
+          featherStart + (edge - featherStart) * ((index + 1) / slices);
         drawRegion(start, end, 1 - (index + 0.5) / slices);
       }
       return;
@@ -778,6 +1073,16 @@ export class TransitionEngine {
     ctx.restore();
   }
 
+  private mosaicInput(source: CanvasImageSource, slot: "A" | "B", width: number, height: number): OffscreenCanvas {
+    const surface = this.mosaicInputs[slot] ??= new OffscreenCanvas(width, height);
+    if (surface.width !== width) surface.width = width;
+    if (surface.height !== height) surface.height = height;
+    const ctx = surface.getContext("2d")!;
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(this.fitToCanvas(source, slot), 0, 0, width, height);
+    return surface;
+  }
+
   private async renderPixelate(
     outgoing: CanvasImageSource,
     incoming: CanvasImageSource,
@@ -841,9 +1146,8 @@ export class TransitionEngine {
       const sliceHeight = Math.max(1, nextY - y);
       const wave = Math.sin(index * 12.9898 + progress * 31.7);
       const offset = wave * strength;
-      const source = (index + Math.floor(progress * 10)) % 2 === 0
-        ? outgoing
-        : incoming;
+      const source =
+        (index + Math.floor(progress * 10)) % 2 === 0 ? outgoing : incoming;
       ctx.drawImage(source, 0, y, w, sliceHeight, offset, y, w, sliceHeight);
     }
     ctx.globalAlpha = 1;
@@ -864,16 +1168,13 @@ export class TransitionEngine {
     ctx.drawImage(outgoing, 0, 0, w, h);
     ctx.save();
     ctx.beginPath();
-    if (horizontal) {
-      const strip = h / blindCount;
-      for (let index = 0; index < blindCount; index += 1) {
-        ctx.rect(0, index * strip, w, strip * progress);
-      }
-    } else {
-      const strip = w / blindCount;
-      for (let index = 0; index < blindCount; index += 1) {
-        ctx.rect(index * strip, 0, strip * progress, h);
-      }
+    const strip = (horizontal ? h : w) / blindCount;
+    for (let index = 0; index < blindCount; index++) {
+      // Snap both ends to the pixel grid so accelerated and software clip masks agree.
+      const start = Math.round(index * strip);
+      const extent = Math.round((index + progress) * strip) - start;
+      if (horizontal) ctx.rect(0, start, w, extent);
+      else ctx.rect(start, 0, extent, h);
     }
     ctx.clip();
     ctx.drawImage(incoming, 0, 0, w, h);
@@ -892,8 +1193,7 @@ export class TransitionEngine {
     const cx = w * Math.max(0, Math.min(1, center.x));
     const cy = h * Math.max(0, Math.min(1, center.y));
     const radius =
-      Math.max(cx + cy, w - cx + cy, cx + h - cy, w - cx + h - cy) *
-      progress;
+      Math.max(cx + cy, w - cx + cy, cx + h - cy, w - cx + h - cy) * progress;
     ctx.drawImage(outgoing, 0, 0, w, h);
     ctx.save();
     ctx.beginPath();
@@ -932,13 +1232,13 @@ export class TransitionEngine {
       ctx.drawImage(source, 0, 0, this.width, this.height);
       ctx.restore();
     };
-    draw(outgoing, 1 - progress, Math.max(0.05, 1 - progress * 0.75), turn * progress);
     draw(
-      incoming,
-      progress,
-      0.25 + progress * 0.75,
-      turn * (progress - 1),
+      outgoing,
+      1 - progress,
+      Math.max(0.05, 1 - progress * 0.75),
+      turn * progress,
     );
+    draw(incoming, progress, 0.25 + progress * 0.75, turn * (progress - 1));
   }
 
   private async renderFlip(
@@ -953,9 +1253,18 @@ export class TransitionEngine {
     const phase = firstHalf ? 1 - progress * 2 : (progress - 0.5) * 2;
     ctx.save();
     ctx.translate(this.width / 2, this.height / 2);
-    ctx.scale(horizontal ? Math.max(0.001, phase) : 1, horizontal ? 1 : Math.max(0.001, phase));
+    ctx.scale(
+      horizontal ? Math.max(0.001, phase) : 1,
+      horizontal ? 1 : Math.max(0.001, phase),
+    );
     ctx.translate(-this.width / 2, -this.height / 2);
-    ctx.drawImage(firstHalf ? outgoing : incoming, 0, 0, this.width, this.height);
+    ctx.drawImage(
+      firstHalf ? outgoing : incoming,
+      0,
+      0,
+      this.width,
+      this.height,
+    );
     ctx.restore();
   }
 
@@ -995,7 +1304,10 @@ export class TransitionEngine {
     const ctx = this.getContext();
     ctx.save();
     ctx.fillStyle = "white";
-    ctx.globalAlpha = Math.min(1, Math.max(0, intensity) * Math.sin(progress * Math.PI));
+    ctx.globalAlpha = Math.min(
+      1,
+      Math.max(0, intensity) * Math.sin(progress * Math.PI),
+    );
     ctx.fillRect(0, 0, this.width, this.height);
     ctx.restore();
   }
@@ -1053,9 +1365,10 @@ export class TransitionEngine {
       for (let column = 0; column < columns; column += 1) {
         const order =
           (row * columns + column) / Math.max(1, rows * columns - 1);
-        const random = Math.abs(
-          Math.sin((column + 1) * 12.9898 + (row + 1) * 78.233) * 43758.5453,
-        ) % 1;
+        const random =
+          Math.abs(
+            Math.sin((column + 1) * 12.9898 + (row + 1) * 78.233) * 43758.5453,
+          ) % 1;
         const threshold = order * (1 - randomMix) + random * randomMix;
         if (progress < threshold) continue;
         const x = column * tileWidth;
@@ -1166,15 +1479,8 @@ export class TransitionEngine {
     ctx.save();
     ctx.fillStyle = "black";
     ctx.globalAlpha =
-      Math.max(0, Math.min(1, shadow)) *
-      Math.sin(progress * Math.PI) *
-      0.65;
-    ctx.fillRect(
-      turnLeft ? foldX - shadowWidth : foldX,
-      0,
-      shadowWidth,
-      h,
-    );
+      Math.max(0, Math.min(1, shadow)) * Math.sin(progress * Math.PI) * 0.65;
+    ctx.fillRect(turnLeft ? foldX - shadowWidth : foldX, 0, shadowWidth, h);
     ctx.restore();
   }
 
@@ -1207,6 +1513,15 @@ export class TransitionEngine {
     ctx.globalAlpha = 1;
   }
 
+  /**
+   * The transition's progress after its easing curve and its start / end percentage (what the renderers blend
+   * with). `startPct` / `endPct` (0 to 100, defaults 0 and 100) set the part of the effect the window runs through.
+   */
+  easedProgress(transition: Transition, progress: number): number {
+    const eased = this.applyEasing(Math.max(0, Math.min(1, progress)), transition.params.curve as string);
+    return mapTransitionRange(eased, transition.params);
+  }
+
   private applyEasing(progress: number, curve?: string): number {
     const easingFunctions: Record<string, EasingFunction> = {
       linear: (t) => t,
@@ -1224,6 +1539,7 @@ export class TransitionEngine {
     clipA: Clip,
     clipB: Clip,
     duration: number,
+    alignment: unknown = "center",
   ): TransitionValidationResult {
     const clipAEnd = clipA.startTime + clipA.duration;
     const gap = Math.abs(clipB.startTime - clipAEnd);
@@ -1247,7 +1563,12 @@ export class TransitionEngine {
     // We can't validate source-media handles without media metadata, so we
     // bound by the visible ranges and let the decoder clamp to edge frames
     // when the transition extends past a clip's range.
-    const maxDuration = Math.min(clipA.duration, clipB.duration) * 2;
+    const maxDuration =
+      alignment === "start"
+        ? clipB.duration
+        : alignment === "end"
+          ? clipA.duration
+          : Math.min(clipA.duration, clipB.duration) * 2;
 
     if (duration > maxDuration) {
       return {
@@ -1342,9 +1663,16 @@ export class TransitionEngine {
     clipB: Clip,
     type: TransitionType,
     duration: number,
-    params?: Partial<TransitionParams[typeof type]>,
+    params?: Partial<TransitionParams[typeof type]> & {
+      alignment?: "start" | "center" | "end";
+    },
   ): Transition | null {
-    const validation = this.validateTransition(clipA, clipB, duration);
+    const validation = this.validateTransition(
+      clipA,
+      clipB,
+      duration,
+      (params as Record<string, unknown> | undefined)?.alignment,
+    );
     if (!validation.valid && !validation.warning) {
       return null;
     }
@@ -1395,58 +1723,7 @@ export class TransitionEngine {
   }
 
   getDefaultParams(type: TransitionType): Record<string, unknown> {
-    switch (type) {
-      case "crossfade":
-        return { curve: "ease" };
-      case "dipToBlack":
-        return { holdDuration: 0.1 };
-      case "dipToWhite":
-        return { holdDuration: 0.1 };
-      case "wipe":
-        return { direction: "left", softness: 0 };
-      case "slide":
-        return { direction: "left", pushOut: false };
-      case "zoom":
-        return { scale: 2, center: { x: 0.5, y: 0.5 } };
-      case "push":
-        return { direction: "left" };
-      case "circleReveal":
-        return { center: { x: 0.5, y: 0.5 } };
-      case "blur":
-        return { intensity: 1 };
-      case "whipPan":
-        return { direction: "left", blurIntensity: 1 };
-      case "radialWipe":
-        return { startAngle: -90, clockwise: true };
-      case "pixelate":
-        return { maxPixelSize: 48 };
-      case "glitch":
-        return { intensity: 0.08, slices: 12 };
-      case "blinds":
-        return { count: 8, direction: "vertical" };
-      case "diamondReveal":
-        return { center: { x: 0.5, y: 0.5 } };
-      case "spin":
-        return { rotations: 1 };
-      case "flip":
-        return { axis: "horizontal" };
-      case "splitReveal":
-        return { orientation: "horizontal" };
-      case "flash":
-        return { intensity: 1 };
-      case "filmBurn":
-        return { intensity: 1, warmth: 0.75 };
-      case "mosaic":
-        return { tiles: 8, randomness: 0.85 };
-      case "ripple":
-        return { amplitude: 0.04, waves: 3 };
-      case "pageTurn":
-        return { direction: "left", shadow: 0.55 };
-      case "colorSplit":
-        return { maxOffset: 18, angle: 0 };
-      default:
-        return {};
-    }
+    return getDefaultTransitionParams(type);
   }
 
   updateTransitionDuration(
@@ -1455,7 +1732,12 @@ export class TransitionEngine {
     clipB: Clip,
     newDuration: number,
   ): Transition {
-    const validation = this.validateTransition(clipA, clipB, newDuration);
+    const validation = this.validateTransition(
+      clipA,
+      clipB,
+      newDuration,
+      transition.params.alignment,
+    );
     const actualDuration = validation.maxDuration
       ? Math.min(newDuration, validation.maxDuration)
       : newDuration;
@@ -1523,7 +1805,12 @@ export class TransitionEngine {
       };
     }
 
-    const start = clipEnd - duration / 2;
+    const start =
+      transition.params.alignment === "start"
+        ? clipEnd
+        : transition.params.alignment === "end"
+          ? clipEnd - duration
+          : clipEnd - duration / 2;
     return {
       start,
       end: start + duration,
@@ -1537,6 +1824,8 @@ export class TransitionEngine {
   resize(width: number, height: number): void {
     this.width = width;
     this.height = height;
+    this.gpu?.resize(width, height);
+    this.crossZoomCanvas = null;
 
     if (typeof OffscreenCanvas !== "undefined") {
       try {
@@ -1549,44 +1838,26 @@ export class TransitionEngine {
   }
 
   getAvailableTransitionTypes(): TransitionType[] {
-    return [
-      "crossfade",
-      "dipToBlack",
-      "dipToWhite",
-      "wipe",
-      "slide",
-      "zoom",
-      "push",
-      "circleReveal",
-      "blur",
-      "whipPan",
-      "radialWipe",
-      "pixelate",
-      "glitch",
-      "blinds",
-      "diamondReveal",
-      "spin",
-      "flip",
-      "splitReveal",
-      "flash",
-      "filmBurn",
-      "mosaic",
-      "ripple",
-      "pageTurn",
-      "colorSplit",
-    ];
+    return [...TRANSITION_TYPES];
   }
 
   dispose(): void {
+    this.crossZoomCanvas = null;
     // OffscreenCanvas doesn't need explicit disposal
     // but we can clear references
     if (this.ctx) {
       this.ctx.clearRect(0, 0, this.width, this.height);
     }
+    this.gpu?.dispose();
+    this.gpu = null;
+    this.gpuInit = null;
     this.canvas = null;
     this.ctx = null;
+    delete this.mosaicInputs.A;
+    delete this.mosaicInputs.B;
     this.pixelScratch = null;
     this.pixelScratchCtx = null;
+    this.extraScratch = createExtraRenderScratch();
   }
 }
 

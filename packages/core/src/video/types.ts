@@ -34,6 +34,16 @@ export const BLEND_MODES = [
   "luminosity",
   "add",
   "linear-dodge",
+  "linear-burn",
+  "darker-color",
+  "lighter-color",
+  "linear-light",
+  "vivid-light",
+  "pin-light",
+  "hard-mix",
+  "subtract",
+  "divide",
+  "dissolve",
 ] as const;
 
 export type BlendMode = (typeof BLEND_MODES)[number];
@@ -62,13 +72,6 @@ export interface CachedFrame {
   height: number;
   sizeBytes: number;
   lastAccessed: number;
-}
-
-export interface VideoTrackRenderInfo {
-  trackId: string;
-  index: number;
-  hidden: boolean;
-  clips: VideoClipRenderInfo[];
 }
 
 export interface VideoClipRenderInfo {

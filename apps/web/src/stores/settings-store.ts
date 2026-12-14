@@ -2,11 +2,12 @@ import { create } from "zustand";
 import { subscribeWithSelector, persist } from "zustand/middleware";
 import { onSessionLock } from "../services/secure-storage";
 
-export interface ServiceConfig {
+interface ServiceConfig {
   readonly id: string;
   readonly label: string;
   readonly description: string;
   readonly docsUrl?: string;
+  readonly keyOptional?: boolean;
 }
 
 /**
@@ -21,16 +22,16 @@ export const SERVICE_REGISTRY: readonly ServiceConfig[] = [
     docsUrl: "https://elevenlabs.io/docs/api-reference",
   },
   {
-    id: "openai",
-    label: "OpenAI",
-    description: "GPT models for script generation and AI features",
-    docsUrl: "https://platform.openai.com/docs/api-reference",
+    id: "openai-compatible",
+    label: "OpenAI-compatible endpoint",
+    description: "Any OpenAI-compatible API host; API key optional",
+    keyOptional: true,
   },
   {
-    id: "anthropic",
-    label: "Anthropic",
-    description: "Claude models for AI-assisted editing",
-    docsUrl: "https://docs.anthropic.com/en/docs",
+    id: "anthropic-compatible",
+    label: "Anthropic-compatible endpoint",
+    description: "Any Anthropic Messages-compatible API host; API key optional",
+    keyOptional: true,
   },
   {
     id: "kie-ai",
@@ -46,21 +47,33 @@ export const SERVICE_REGISTRY: readonly ServiceConfig[] = [
   },
 ] as const;
 
-export type TtsProvider = "piper" | "elevenlabs";
-export type LlmProvider = "openai" | "anthropic";
+export type TtsProvider = "elevenlabs";
+export type LlmProvider = "openai-compatible" | "anthropic-compatible";
 export type AggregatorProvider = "kie-ai" | "freepik";
-export type SettingsTab = "general" | "api-keys" | "mcp";
+import type { ChannelPreset } from "@openreel/core";
+export type SettingsTab = "general" | "ai-editor" | "api-keys" | "mcp" | "watch-folders" | "render-cache";
 
-export interface SettingsState {
+function isLlmProvider(value: unknown): value is LlmProvider {
+  return value === "openai-compatible" || value === "anthropic-compatible";
+}
+
+interface SettingsState {
   // General preferences
   autoSave: boolean;
   autoSaveInterval: number;
   language: string;
+  /** Preview monitor device (setSinkId); "" = system default. Remembered across sessions. */
+  audioOutputDeviceId: string;
+  /** Last known name of that device, so an unplugged device can still be named. */
+  audioOutputDeviceLabel: string;
+  /** Modify > Audio Channels default for newly imported files with audio. */
+  defaultAudioChannels: ChannelPreset;
 
   // AI/Service preferences
   defaultTtsProvider: TtsProvider;
-  defaultLlmProvider: LlmProvider;
-  /** Selected model id for the agent chat (per the current LLM provider). */
+  defaultLlmProvider: LlmProvider | null;
+  /** User-defined compatible endpoint and model for the agent chat. */
+  llmBaseUrl: string;
   llmModel: string;
   defaultAggregator: AggregatorProvider;
   elevenLabsModel: string;
@@ -75,6 +88,8 @@ export interface SettingsState {
   agentAutoConfirm: boolean;
   /** Agent chat: plan tools without applying mutations. */
   agentDryRun: boolean;
+  /** Allow the in-app assistant to send requested source and timeline images. */
+  agentFrameImages: boolean;
 
   // Session-scoped API caches (cleared on session lock, not persisted)
   cachedElevenLabsVoices: Array<{ voice_id: string; name: string; category: string; labels: Record<string, string>; preview_url?: string }> | null;
@@ -88,12 +103,16 @@ export interface SettingsState {
   setAutoSave: (enabled: boolean) => void;
   setAutoSaveInterval: (minutes: number) => void;
   setLanguage: (lang: string) => void;
+  setAudioOutputDevice: (deviceId: string, label?: string) => void;
+  setDefaultAudioChannels: (preset: ChannelPreset) => void;
   setDefaultTtsProvider: (provider: TtsProvider) => void;
-  setDefaultLlmProvider: (provider: LlmProvider) => void;
+  setDefaultLlmProvider: (provider: LlmProvider | null) => void;
+  setLlmBaseUrl: (url: string) => void;
   setLlmModel: (model: string) => void;
   setMcpAutoAllowTrustedLocal: (enabled: boolean) => void;
   setAgentAutoConfirm: (enabled: boolean) => void;
   setAgentDryRun: (enabled: boolean) => void;
+  setAgentFrameImages: (enabled: boolean) => void;
   setDefaultAggregator: (provider: AggregatorProvider) => void;
   setElevenLabsModel: (model: string) => void;
   addFavoriteVoice: (voice: { voiceId: string; name: string; previewUrl?: string }) => void;
@@ -116,10 +135,14 @@ export const useSettingsStore = create<SettingsState>()(
         autoSave: true,
         autoSaveInterval: 5,
         language: "en",
+        audioOutputDeviceId: "",
+        audioOutputDeviceLabel: "",
+        defaultAudioChannels: "file" as ChannelPreset,
 
-        defaultTtsProvider: "piper" as TtsProvider,
-        defaultLlmProvider: "openai" as LlmProvider,
-        llmModel: "gpt-4o",
+        defaultTtsProvider: "elevenlabs" as TtsProvider,
+        defaultLlmProvider: null,
+        llmBaseUrl: "",
+        llmModel: "",
         defaultAggregator: "kie-ai" as AggregatorProvider,
         elevenLabsModel: "eleven_v3",
         favoriteVoices: [],
@@ -129,6 +152,7 @@ export const useSettingsStore = create<SettingsState>()(
         mcpAutoAllowTrustedLocal: true,
         agentAutoConfirm: false,
         agentDryRun: false,
+        agentFrameImages: true,
 
         cachedElevenLabsVoices: null,
         cachedElevenLabsModels: null,
@@ -143,11 +167,19 @@ export const useSettingsStore = create<SettingsState>()(
 
         setLanguage: (lang: string) => set({ language: lang }),
 
+        setAudioOutputDevice: (deviceId: string, label = "") => {
+          const id = deviceId === "default" ? "" : deviceId;
+          set({ audioOutputDeviceId: id, audioOutputDeviceLabel: id ? label : "" });
+        },
+        setDefaultAudioChannels: (preset: ChannelPreset) => set({ defaultAudioChannels: preset }),
+
         setDefaultTtsProvider: (provider: TtsProvider) =>
           set({ defaultTtsProvider: provider }),
 
-        setDefaultLlmProvider: (provider: LlmProvider) =>
+        setDefaultLlmProvider: (provider: LlmProvider | null) =>
           set({ defaultLlmProvider: provider }),
+
+        setLlmBaseUrl: (url: string) => set({ llmBaseUrl: url }),
 
         setLlmModel: (model: string) => set({ llmModel: model }),
 
@@ -155,6 +187,8 @@ export const useSettingsStore = create<SettingsState>()(
           set({ mcpAutoAllowTrustedLocal: enabled }),
 
         setAgentAutoConfirm: (enabled: boolean) => set({ agentAutoConfirm: enabled }),
+
+        setAgentFrameImages: (enabled: boolean) => set({ agentFrameImages: enabled }),
 
         setAgentDryRun: (enabled: boolean) => set({ agentDryRun: enabled }),
 
@@ -221,18 +255,49 @@ export const useSettingsStore = create<SettingsState>()(
       }),
       {
         name: "openreel-settings",
-        version: 2,
+        version: 7,
         migrate: (persisted, version) => {
           const next = (persisted ?? {}) as Record<string, unknown>;
           if (version < 2) next.mcpAutoAllowTrustedLocal = true;
+          if (version < 3 && (!next.llmModel || next.llmModel === "gpt-4o")) {
+            next.llmModel = "gpt-5.6-sol";
+          }
+          if (version < 5 || next.defaultTtsProvider === "piper") {
+            next.defaultTtsProvider = "elevenlabs";
+          }
+          const previousProvider = next.defaultLlmProvider;
+          if (!isLlmProvider(previousProvider)) {
+            next.defaultLlmProvider = null;
+            next.llmBaseUrl = "";
+            next.llmModel = "";
+          } else {
+            next.llmBaseUrl =
+              typeof next.llmBaseUrl === "string"
+                ? next.llmBaseUrl
+                : previousProvider === "openai-compatible" &&
+                    typeof next.openaiCompatibleBaseUrl === "string"
+                  ? next.openaiCompatibleBaseUrl
+                  : "";
+            next.llmModel =
+              previousProvider === "openai-compatible" &&
+              typeof next.openaiCompatibleModel === "string"
+                ? next.openaiCompatibleModel
+                : typeof next.llmModel === "string"
+                  ? next.llmModel
+                  : "";
+          }
           return next as unknown as SettingsState;
         },
         partialize: (state) => ({
           autoSave: state.autoSave,
           autoSaveInterval: state.autoSaveInterval,
           language: state.language,
+          audioOutputDeviceId: state.audioOutputDeviceId,
+          audioOutputDeviceLabel: state.audioOutputDeviceLabel,
+          defaultAudioChannels: state.defaultAudioChannels,
           defaultTtsProvider: state.defaultTtsProvider,
           defaultLlmProvider: state.defaultLlmProvider,
+          llmBaseUrl: state.llmBaseUrl,
           llmModel: state.llmModel,
           defaultAggregator: state.defaultAggregator,
           elevenLabsModel: state.elevenLabsModel,
@@ -242,6 +307,7 @@ export const useSettingsStore = create<SettingsState>()(
           mcpAutoAllowTrustedLocal: state.mcpAutoAllowTrustedLocal,
           agentAutoConfirm: state.agentAutoConfirm,
           agentDryRun: state.agentDryRun,
+          agentFrameImages: state.agentFrameImages,
         }),
       },
     ),

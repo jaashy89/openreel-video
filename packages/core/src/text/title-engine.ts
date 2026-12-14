@@ -9,11 +9,16 @@ import type {
   TextLineMetrics,
 } from "./types";
 import { DEFAULT_TEXT_STYLE, DEFAULT_TEXT_TRANSFORM } from "./types";
-import { textAnimationEngine } from "./text-animation";
+import { overlayBlendAlpha } from "../graphics/blend-opacity";
+import { computeScrollAnchor, scrollProgress } from "./text-scroll";
+import { textAnimationEngine, type AnimatedTextState } from "./text-animation";
 import { MotionShaderRenderer } from "../motion/motion-shader-renderer";
 import { getMotionShaderDef } from "../motion/shaders";
+import { editRuns, isRichTextClip, migrateTextClipRuns, normalizeRuns, runsForText } from "./rich-text";
+import { blockBounds, drawRichText, layoutRichTextOnCanvas } from "./rich-text-render";
+import type { RichLayout } from "./rich-text-layout";
 
-export interface CreateTextClipOptions {
+interface CreateTextClipOptions {
   id?: string;
   trackId: string;
   startTime: number;
@@ -23,9 +28,10 @@ export interface CreateTextClipOptions {
   transform?: Partial<Transform>;
   animation?: TextAnimation;
   metadata?: ClipMetadata;
+  runs?: import("./types").TextRun[];
 }
 
-export interface UpdateTextClipOptions {
+interface UpdateTextClipOptions {
   text?: string;
   style?: Partial<TextStyle>;
   transform?: Partial<Transform>;
@@ -41,6 +47,26 @@ export interface UpdateTextClipOptions {
   metadata?: ClipMetadata;
   /** Set or unset 3D extrusion settings for the text. */
   text3d?: import("./types").Text3DSettings | undefined;
+  /** Per-character style runs; `undefined` explicitly removes them (back to single-style text). */
+  runs?: import("./types").TextRun[] | undefined;
+}
+
+/** Caption layout uses project pixels, even when the preview renders smaller. */
+export function getCaptionWrapWidth(
+  clip: Pick<TextClip, "metadata" | "transform">,
+  canvasWidth: number,
+  contentScaleX = 1,
+): number | undefined {
+  // Captions wrap at 90% of the frame; template text opts in with a `wrapWidthRatio` (0..1 of the frame width).
+  const ratio =
+    typeof clip.metadata?.captionSource === "string"
+      ? 0.9
+      : typeof clip.metadata?.wrapWidthRatio === "number" && clip.metadata.wrapWidthRatio > 0
+        ? Math.min(1, clip.metadata.wrapWidthRatio)
+        : undefined;
+  if (ratio === undefined) return undefined;
+  const scale = Math.max(0.001, Math.abs(clip.transform.scale.x * contentScaleX));
+  return Math.max(1, canvasWidth * ratio / scale - 20);
 }
 
 export class TitleEngine {
@@ -89,6 +115,7 @@ export class TitleEngine {
       animation: options.animation,
       keyframes: [],
       metadata: options.metadata,
+      ...(options.runs ? { runs: normalizeRuns(options.runs) } : {}),
     };
 
     this.textClips.set(id, textClip);
@@ -141,6 +168,15 @@ export class TitleEngine {
       metadata: updates.metadata ?? existing.metadata,
       text3d: "text3d" in updates ? updates.text3d : existing.text3d,
     };
+    // Runs follow the text: an edit re-flows them (inserted characters inherit the style before the caret),
+    // an explicit `runs` update wins, and `runs: undefined` returns the clip to single-style text.
+    if ("runs" in updates) {
+      if (updates.runs) (updatedClip as { runs?: TextClip["runs"] }).runs = runsForText(updatedClip.text, updates.runs);
+      else delete (updatedClip as { runs?: TextClip["runs"] }).runs;
+    } else if (existing.runs && updates.text !== undefined && updates.text !== existing.text) {
+      const reflowed = editRuns(existing.runs, updates.text);
+      (updatedClip as { runs?: TextClip["runs"] }).runs = reflowed;
+    }
 
     this.textClips.set(id, updatedClip);
     return updatedClip;
@@ -210,11 +246,35 @@ export class TitleEngine {
     return updatedClip;
   }
 
+  getAnimatedTextState(clip: TextClip, time: number): AnimatedTextState {
+    const animatedState = textAnimationEngine.getAnimatedState(clip, time);
+    if (!clip.emphasisAnimation || clip.emphasisAnimation.type === "none") return animatedState;
+    const emphasis = this.applyEmphasisAnimation(clip.emphasisAnimation, time);
+    const transform = animatedState.transform;
+    return {
+      ...animatedState,
+      opacity: animatedState.opacity * emphasis.opacity,
+      transform: {
+        ...transform,
+        scale: {
+          x: transform.scale.x * emphasis.scale * emphasis.scaleX,
+          y: transform.scale.y * emphasis.scale * emphasis.scaleY,
+        },
+        position: {
+          x: transform.position.x + emphasis.offsetX,
+          y: transform.position.y + emphasis.offsetY,
+        },
+        rotation: transform.rotation + emphasis.rotation,
+      },
+    };
+  }
+
   renderText(
     clip: TextClip,
     width: number,
     height: number,
     time: number = 0,
+    contentScale: { x: number; y: number } = { x: 1, y: 1 },
   ): TextRenderResult {
     let canvas: HTMLCanvasElement | OffscreenCanvas;
     let ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -232,29 +292,9 @@ export class TitleEngine {
 
     ctx.clearRect(0, 0, width, height);
 
-    const animatedState = textAnimationEngine.getAnimatedState(clip, time);
-    let { opacity, transform, style, visibleText, characterStates } =
-      animatedState;
-
-    if (clip.emphasisAnimation && clip.emphasisAnimation.type !== "none") {
-      const emphasisState = this.applyEmphasisAnimation(
-        clip.emphasisAnimation,
-        time,
-      );
-      opacity = opacity * emphasisState.opacity;
-      transform = {
-        ...transform,
-        scale: {
-          x: transform.scale.x * emphasisState.scale * emphasisState.scaleX,
-          y: transform.scale.y * emphasisState.scale * emphasisState.scaleY,
-        },
-        position: {
-          x: transform.position.x + emphasisState.offsetX,
-          y: transform.position.y + emphasisState.offsetY,
-        },
-        rotation: transform.rotation + emphasisState.rotation,
-      };
-    }
+    const { opacity: stateOpacity, transform, style, visibleText, characterStates } =
+      this.getAnimatedTextState(clip, time);
+    const opacity = stateOpacity * overlayBlendAlpha(clip);
 
     if (opacity <= 0 || visibleText.length === 0) {
       return {
@@ -265,21 +305,71 @@ export class TitleEngine {
       };
     }
 
-    const metrics = this.measureText(visibleText, style, width);
+    const captionWrapWidth = getCaptionWrapWidth(
+      { ...clip, transform }, width, contentScale.x,
+    );
+    // Styled titles lay out through the shared run layout; plain titles keep the original path untouched.
+    const richLayout: RichLayout | null = isRichTextClip({ runs: clip.runs, style })
+      ? layoutRichTextOnCanvas(ctx, runsForText(visibleText, clip.runs), style, captionWrapWidth)
+      : null;
+    const metrics = richLayout
+      ? this.richMetrics(richLayout)
+      : this.measureText(visibleText, style, captionWrapWidth ?? width);
 
     ctx.save();
 
-    const posX = transform.position.x * width;
-    const posY = transform.position.y * height;
+    let posX = transform.position.x * width;
+    let posY = transform.position.y * height;
+
+    if (clip.scroll) {
+      // Roll / crawl: shared by preview and export (both render through here).
+      const sx = Math.abs(transform.scale.x * contentScale.x);
+      const sy = Math.abs(transform.scale.y * contentScale.y);
+      const blockHeight = richLayout
+        ? richLayout.height
+        : metrics.lines.length
+          ? metrics.lines.length * style.fontSize * style.lineHeight
+          : style.fontSize * style.lineHeight;
+      const blockWidth = metrics.width + 20;
+      const vAlign = style.verticalAlign;
+      const hAlign = style.textAlign;
+      const anchor = computeScrollAnchor(
+        clip.scroll,
+        scrollProgress(time, clip.duration),
+        { x: posX, y: posY },
+        {
+          canvasWidth: width,
+          canvasHeight: height,
+          above: (vAlign === "top" ? 0 : vAlign === "bottom" ? blockHeight : blockHeight / 2) * sy,
+          below: (vAlign === "top" ? blockHeight : vAlign === "bottom" ? 0 : blockHeight / 2) * sy,
+          left: (hAlign === "left" ? 0 : hAlign === "right" ? blockWidth : blockWidth / 2) * sx,
+          right: (hAlign === "left" ? blockWidth : hAlign === "right" ? 0 : blockWidth / 2) * sx,
+        },
+      );
+      posX = anchor.x;
+      posY = anchor.y;
+    }
 
     ctx.translate(posX, posY);
     ctx.rotate((transform.rotation * Math.PI) / 180);
-    ctx.scale(transform.scale.x, transform.scale.y);
+    ctx.scale(
+      transform.scale.x * contentScale.x,
+      transform.scale.y * contentScale.y,
+    );
     ctx.globalAlpha = opacity;
+
+    if (richLayout) {
+      drawRichText(ctx, { layout: richLayout, style, opacity, characterStates });
+      ctx.restore();
+      this.applyTextShader(canvas, ctx, style.shader, time, width, height);
+      return { canvas, width, height, textMetrics: metrics };
+    }
 
     this.applyTextStyle(ctx, style);
 
-    const lines = visibleText.split("\n");
+    const lines = captionWrapWidth === undefined
+      ? visibleText.split("\n")
+      : metrics.lines.map((line) => line.text);
     const lineHeight = style.fontSize * style.lineHeight;
     const totalHeight = lines.length * lineHeight;
     let startY = -totalHeight / 2 + lineHeight / 2;
@@ -301,6 +391,11 @@ export class TitleEngine {
       let charIdx = 0;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
+        if (captionWrapWidth !== undefined) {
+          // Wrapping replaces a space with a visual line break. Character
+          // animations still refer to positions in the original caption.
+          charIdx = Math.max(charIdx, visibleText.indexOf(line, charIdx));
+        }
         const y = startY + i * lineHeight;
         let xOffset = 0;
 
@@ -339,7 +434,7 @@ export class TitleEngine {
           }
           charIdx++;
         }
-        charIdx++;
+        if (captionWrapWidth === undefined) charIdx++;
       }
     } else {
       for (let i = 0; i < lines.length; i++) {
@@ -375,6 +470,28 @@ export class TitleEngine {
       height,
       textMetrics: metrics,
     };
+  }
+
+  private richMetrics(layout: RichLayout): TextMetrics {
+    return {
+      width: layout.width,
+      height: layout.height,
+      lines: layout.lines.map((line) => ({
+        text: line.text,
+        width: line.width,
+        height: line.height,
+        baseline: line.baseline,
+      })),
+    };
+  }
+
+  /** Bounds of the styled block in clip space (before transform), for selection overlays. */
+  measureRichBounds(clip: TextClip, text: string = clip.text): { width: number; height: number; left: number; top: number } | null {
+    if (!isRichTextClip(clip)) return null;
+    if (!this.ctx) this.initialize();
+    const layout = layoutRichTextOnCanvas(this.ctx!, runsForText(text, clip.runs), clip.style);
+    const bounds = blockBounds(layout, clip.style);
+    return { width: bounds.right - bounds.left, height: layout.height, left: bounds.left, top: bounds.top };
   }
 
   measureText(text: string, style: TextStyle, maxWidth?: number): TextMetrics {
@@ -428,6 +545,10 @@ export class TitleEngine {
     const lines: string[] = [];
 
     for (const paragraph of paragraphs) {
+      if (paragraph.length === 0) {
+        lines.push("");
+        continue;
+      }
       const words = paragraph.split(" ");
       let currentLine = "";
 
@@ -437,9 +558,31 @@ export class TitleEngine {
 
         if (metrics.width > maxWidth && currentLine) {
           lines.push(currentLine);
-          currentLine = word;
+          currentLine = "";
+          // An unusually long word must fit too, including URLs and hashtags.
+          for (const character of Array.from(word)) {
+            const next = currentLine + character;
+            if (ctx.measureText(next).width > maxWidth && currentLine) {
+              lines.push(currentLine);
+              currentLine = character;
+            } else {
+              currentLine = next;
+            }
+          }
         } else {
-          currentLine = testLine;
+          if (!currentLine && metrics.width > maxWidth) {
+            for (const character of Array.from(word)) {
+              const next = currentLine + character;
+              if (ctx.measureText(next).width > maxWidth && currentLine) {
+                lines.push(currentLine);
+                currentLine = character;
+              } else {
+                currentLine = next;
+              }
+            }
+          } else {
+            currentLine = testLine;
+          }
         }
       }
 
@@ -475,7 +618,7 @@ export class TitleEngine {
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 0;
     }
-    if ("letterSpacing" in ctx && style.letterSpacing !== 0) {
+    if ("letterSpacing" in ctx) {
       (ctx as CanvasRenderingContext2D).letterSpacing =
         `${style.letterSpacing}px`;
     }
@@ -577,7 +720,7 @@ export class TitleEngine {
   loadTextClips(clips: TextClip[]): void {
     this.textClips.clear();
     for (const clip of clips) {
-      this.textClips.set(clip.id, clip);
+      this.textClips.set(clip.id, migrateTextClipRuns(clip));
     }
   }
 

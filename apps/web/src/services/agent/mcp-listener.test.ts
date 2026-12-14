@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({
   getTool: vi.fn(),
   isDestructive: vi.fn(() => false),
   isExpensive: vi.fn(() => false),
-  toMcpTools: vi.fn(() => [
+  toMcpToolsAnnotated: vi.fn(() => [
     { name: "list_clips", description: "List", inputSchema: { type: "object" } },
   ]),
   autoAllow: false,
@@ -23,7 +23,7 @@ vi.mock("@openreel/agent", () => ({
   getTool: h.getTool,
   isDestructive: h.isDestructive,
   isExpensive: h.isExpensive,
-  toMcpTools: h.toMcpTools,
+  toMcpToolsAnnotated: h.toMcpToolsAnnotated,
 }));
 
 vi.mock("./host-singleton", () => ({
@@ -57,7 +57,7 @@ describe("handleMcpBridgeRequest", () => {
     h.isDestructive.mockReturnValue(false);
     h.isExpensive.mockReturnValue(false);
     h.getTool.mockReturnValue({ domain: "read" });
-    h.toMcpTools.mockReturnValue([
+    h.toMcpToolsAnnotated.mockReturnValue([
       { name: "list_clips", description: "List", inputSchema: { type: "object" } },
     ]);
     h.autoAllow = false;
@@ -115,7 +115,7 @@ describe("handleMcpBridgeRequest", () => {
     expect(res.result).toEqual({ ok: true, summary: "Deleted" });
   });
 
-  it("focuses the Motion Creator surface after successful MCP motion edits", async () => {
+  it("keeps the editor focused after successful MCP motion edits", async () => {
     h.getTool.mockReturnValue({ domain: "motion" });
     h.executeTool.mockResolvedValue({
       ok: true,
@@ -136,7 +136,7 @@ describe("handleMcpBridgeRequest", () => {
     );
     expect(h.motionState.setPlayhead).toHaveBeenCalledWith(1.25);
     expect(h.motionState.selectLayer).toHaveBeenCalledWith("layer-scene");
-    expect(h.setDesktopPage).toHaveBeenCalledWith("motion");
+    expect(h.setDesktopPage).toHaveBeenCalledWith("edit");
   });
 
   it("opens newly activated scene3d compositions on their resolved preview frame", async () => {
@@ -221,7 +221,7 @@ describe("handleMcpBridgeRequest", () => {
     );
     expect(h.motionState.setPlayhead).toHaveBeenCalledWith(2.5);
     expect(h.motionState.selectLayer).toHaveBeenCalledWith("layer-synced-scene");
-    expect(h.setDesktopPage).toHaveBeenCalledWith("motion");
+    expect(h.setDesktopPage).toHaveBeenCalledWith("edit");
   });
 
   it("focuses the editor after an MCP motion insert", async () => {
@@ -299,5 +299,30 @@ describe("handleMcpBridgeRequest", () => {
     const res = await handleMcpBridgeRequest({ callId: "c5", kind: "callTool" });
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/name/i);
+  });
+
+  describe("watch-folder origin", () => {
+    beforeEach(() => {
+      h.isDestructive.mockImplementation(() => true);
+      h.isExpensive.mockImplementation(() => true);
+      h.executeTool.mockResolvedValue({ ok: true, summary: "ran" });
+    });
+
+    it("runs the watch-folder tools without the agent confirmation gate", async () => {
+      for (const name of ["import_media_from_path", "list_bins", "create_bin", "open_project_file", "queue_export", "list_export_jobs", "cancel_export_job"]) {
+        const res = await handleMcpBridgeRequest({ callId: "w", kind: "callTool", name, args: {}, origin: "watch-folders" });
+        expect(res.ok).toBe(true);
+        expect((res.result as { ok: boolean }).ok, name).toBe(true);
+      }
+      expect(h.executeTool).toHaveBeenCalledTimes(7);
+    });
+
+    it("does not open the gate for other tools, or for the same tools without the origin", async () => {
+      const other = await handleMcpBridgeRequest({ callId: "w", kind: "callTool", name: "delete_clip", args: {}, origin: "watch-folders" });
+      expect((other.result as { error: { code: string } }).error.code).toBe("CONFIRMATION_REQUIRED");
+      const plain = await handleMcpBridgeRequest({ callId: "w", kind: "callTool", name: "import_media_from_path", args: {} });
+      expect((plain.result as { error: { code: string } }).error.code).toBe("CONFIRMATION_REQUIRED");
+      expect(h.executeTool).not.toHaveBeenCalled();
+    });
   });
 });

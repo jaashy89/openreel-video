@@ -1,11 +1,9 @@
 import type { Keyframe, EasingType } from "../types/timeline";
-import {
-  EASING_FUNCTIONS,
-  type EasingName,
-} from "../animation/easing-functions";
 import { AnimationEngine, type BezierControlPoints } from "./animation-engine";
+import { samplePositionPath } from "../animation/spatial-path";
+import { easeKeyframeSegment } from "../animation/keyframe-easing";
 
-export type EasingPreset =
+type EasingPreset =
   | "linear"
   | "ease-in"
   | "ease-out"
@@ -14,43 +12,49 @@ export type EasingPreset =
   | "elastic"
   | "spring";
 
-export interface BezierCurve {
+interface BezierCurve {
   type: "bezier";
   controlPoints: [number, number, number, number]; // [x1, y1, x2, y2]
 }
 
-export interface ExtendedKeyframe extends Keyframe {
+interface ExtendedKeyframe extends Keyframe {
   bezierHandles?: {
     in: { x: number; y: number };
     out: { x: number; y: number };
   };
 }
 
-export interface MotionPathPoint {
+interface MotionPathPoint {
   time: number;
   x: number;
   y: number;
 }
 
-export interface MotionPath {
+interface MotionPath {
   clipId: string;
   points: MotionPathPoint[];
   visible: boolean;
 }
 
-export interface KeyframeClipboard {
+interface KeyframeClipboard {
   keyframes: ExtendedKeyframe[];
   sourceClipId: string;
   sourceProperty: string;
   copiedAt: number;
 }
 
-export interface KeyframeInterpolationResult {
+interface KeyframeInterpolationResult {
   value: unknown;
   keyframeA: ExtendedKeyframe | null;
   keyframeB: ExtendedKeyframe | null;
   progress: number;
   easedProgress: number;
+}
+
+/** Signed difference from `a` to `b` on a circle of the given period, the short way round. */
+export function shortestDelta(a: number, b: number, period: number): number {
+  const d = b - a;
+  return d - period * Math.round(d / period);
 }
 
 export class KeyframeEngine {
@@ -122,9 +126,14 @@ export class KeyframeEngine {
       .sort((a, b) => a.time - b.time);
   }
 
+  /**
+   * Value of a keyframed property at `time`. `options.wrap` marks an angle with that period (degrees): numbers then
+   * interpolate along the shorter arc, so 350 to 10 passes through 360 instead of 180.
+   */
   getValueAtTime(
     keyframes: ExtendedKeyframe[],
     time: number,
+    options?: { readonly wrap?: number },
   ): KeyframeInterpolationResult {
     if (keyframes.length === 0) {
       return {
@@ -178,11 +187,11 @@ export class KeyframeEngine {
     const elapsed = time - keyframeA.time;
     const linearProgress = duration > 0 ? elapsed / duration : 0;
     const easedProgress = this.applyEasing(linearProgress, keyframeA);
-    const value = this.interpolateValue(
-      keyframeA.value,
-      keyframeB.value,
-      easedProgress,
-    );
+    const wrap = options?.wrap;
+    const value =
+      wrap && typeof keyframeA.value === "number" && typeof keyframeB.value === "number"
+        ? keyframeA.value + shortestDelta(keyframeA.value, keyframeB.value, wrap) * easedProgress
+        : this.interpolateValue(keyframeA.value, keyframeB.value, easedProgress);
 
     return {
       value,
@@ -234,35 +243,13 @@ export class KeyframeEngine {
     });
   }
 
+  /** Eased progress for the segment leaving `keyframe` (the single source of truth for graph, preview and export). */
+  easeSegment(t: number, keyframe: Keyframe): number {
+    return this.applyEasing(t, keyframe);
+  }
+
   private applyEasing(t: number, keyframe: ExtendedKeyframe): number {
-    const clampedT = Math.max(0, Math.min(1, t));
-    if (keyframe.bezierHandles && keyframe.easing === "bezier") {
-      return this.animationEngine.cubicBezier(
-        clampedT,
-        keyframe.bezierHandles.in.x,
-        keyframe.bezierHandles.in.y,
-        keyframe.bezierHandles.out.x,
-        keyframe.bezierHandles.out.y,
-      );
-    }
-    switch (keyframe.easing) {
-      case "linear":
-        return clampedT;
-      case "ease-in":
-        return this.easeIn(clampedT);
-      case "ease-out":
-        return this.easeOut(clampedT);
-      case "ease-in-out":
-        return this.easeInOut(clampedT);
-      case "bezier":
-        // Default bezier if no handles specified
-        return this.animationEngine.cubicBezier(clampedT, 0.25, 0.1, 0.25, 1.0);
-      default:
-        if (isNamedEasing(keyframe.easing)) {
-          return EASING_FUNCTIONS[keyframe.easing](clampedT);
-        }
-        return clampedT;
-    }
+    return easeKeyframeSegment(t, keyframe);
   }
 
   applyEasingPreset(t: number, preset: EasingPreset): number {
@@ -434,6 +421,11 @@ export class KeyframeEngine {
 
     for (let i = 0; i <= sampleCount; i++) {
       const t = minTime + (duration * i) / sampleCount;
+      const route = samplePositionPath(keyframes, t, (u, key) => this.applyEasing(u, key));
+      if (route) {
+        points.push({ time: t, x: route.x, y: route.y });
+        continue;
+      }
       const xResult = this.getValueAtTime(xKeyframes, t);
       const yResult = this.getValueAtTime(yKeyframes, t);
 
@@ -523,10 +515,6 @@ export class KeyframeEngine {
     }
     return progress < 0.5 ? valueA : valueB;
   }
-}
-
-function isNamedEasing(easing: EasingType): easing is EasingName {
-  return easing in EASING_FUNCTIONS;
 }
 
 export const keyframeEngine = new KeyframeEngine();

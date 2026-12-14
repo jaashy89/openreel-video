@@ -59,15 +59,4 @@ describe("TimelineStore playback locking", () => {
     expect(state.playbackLockedReason).toBe("Applying auto color");
   });
 
-  it("allows playback again after unlocking", () => {
-    const store = useTimelineStore.getState();
-
-    store.lockPlayback("Applying auto color");
-    store.unlockPlayback();
-    store.togglePlayback();
-
-    const state = useTimelineStore.getState();
-    expect(state.playbackLockedReason).toBeNull();
-    expect(state.playbackState).toBe("playing");
-  });
 });

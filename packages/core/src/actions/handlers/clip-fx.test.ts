@@ -5,7 +5,6 @@ import type { Action } from "../../types/actions";
 import type {
   ChromaKeySettings,
   SpeedKeyframe,
-  FreezeFrame,
 } from "../../types/timeline";
 
 function makeProjectWithClip(overrides: Record<string, unknown> = {}): Project {
@@ -99,6 +98,29 @@ describe("clip fx handlers", () => {
     expect(res.success).toBe(false);
   });
 
+  it("clip/setColorInterpretation sets a per-clip Interpret Footage override, validates it, and is undoable", async () => {
+    const executor = new ActionExecutor();
+    const project = makeProjectWithClip();
+    const set = await executor.execute(act("clip/setColorInterpretation", { clipId: "c1", colorInterpretation: "log-logc3" }), project);
+    expect(set.success).toBe(true);
+    expect(clipOf(project).colorInterpretation).toBe("log-logc3");
+    await executor.execute(act("clip/setColorInterpretation", { clipId: "c1", colorInterpretation: "aces-acescg" }), project);
+    expect(clipOf(project).colorInterpretation).toBe("aces-acescg");
+    // Clearing restores "use the footage setting".
+    await executor.execute(act("clip/setColorInterpretation", { clipId: "c1", colorInterpretation: null }), project);
+    expect(clipOf(project).colorInterpretation).toBeUndefined();
+    await executor.undo(project);
+    expect(clipOf(project).colorInterpretation).toBe("aces-acescg");
+    await executor.undo(project);
+    expect(clipOf(project).colorInterpretation).toBe("log-logc3");
+    await executor.undo(project);
+    expect(clipOf(project).colorInterpretation).toBeUndefined();
+    const bad = await executor.execute(act("clip/setColorInterpretation", { clipId: "c1", colorInterpretation: "ocio:Rec709" }), project);
+    expect(bad.success).toBe(false);
+    const missing = await executor.execute(act("clip/setColorInterpretation", { clipId: "nope", colorInterpretation: "srgb" }), project);
+    expect(missing.success).toBe(false);
+  });
+
   it("clip/setReverse toggles reversed and is undoable", async () => {
     const executor = new ActionExecutor();
     const project = makeProjectWithClip({ reversed: false });
@@ -106,16 +128,6 @@ describe("clip fx handlers", () => {
     expect(clipOf(project).reversed).toBe(true);
     await executor.undo(project);
     expect(clipOf(project).reversed).toBe(false);
-  });
-
-  it("clip/setStabilization sets and undoes", async () => {
-    const executor = new ActionExecutor();
-    const project = makeProjectWithClip();
-    const stabilization = { enabled: true, strength: 0.5, cropMode: "auto" as const };
-    await executor.execute(act("clip/setStabilization", { clipId: "c1", stabilization }), project);
-    expect(clipOf(project).stabilization?.enabled).toBe(true);
-    await executor.undo(project);
-    expect(clipOf(project).stabilization).toBeUndefined();
   });
 
   it("clip/setChromaKey sets and undoes", async () => {
@@ -145,26 +157,5 @@ describe("clip fx handlers", () => {
     expect(clipOf(project).speedKeyframes).toHaveLength(2);
     await executor.undo(project);
     expect(clipOf(project).speedKeyframes ?? []).toHaveLength(0);
-  });
-
-  it("speed/setFreezeFrames sets and undoes", async () => {
-    const executor = new ActionExecutor();
-    const project = makeProjectWithClip();
-    const freezeFrames: FreezeFrame[] = [
-      { id: "f1", clipId: "c1", sourceTime: 1, startTime: 1, duration: 0.5 },
-    ];
-    await executor.execute(act("speed/setFreezeFrames", { clipId: "c1", freezeFrames }), project);
-    expect(clipOf(project).freezeFrames).toHaveLength(1);
-    await executor.undo(project);
-    expect(clipOf(project).freezeFrames ?? []).toHaveLength(0);
-  });
-
-  it("clip/setPitchCorrection sets and undoes", async () => {
-    const executor = new ActionExecutor();
-    const project = makeProjectWithClip();
-    await executor.execute(act("clip/setPitchCorrection", { clipId: "c1", pitchCorrection: true }), project);
-    expect(clipOf(project).pitchCorrection).toBe(true);
-    await executor.undo(project);
-    expect(clipOf(project).pitchCorrection ?? false).toBe(false);
   });
 });

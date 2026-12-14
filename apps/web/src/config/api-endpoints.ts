@@ -7,18 +7,13 @@
 
 const isDev = import.meta.env.DEV;
 
-/** ClipCut cloud services */
+/** OpenReel cloud services */
 export const OPENREEL_CLOUD_URL = isDev
   ? "http://localhost:8787"
-  : "https://api.clipcut.5ab.org";
+  : "https://api.openreel.video";
 
-/** ClipCut transcription / TTS service */
-export const OPENREEL_TTS_URL =
-  import.meta.env.VITE_OPENREEL_TTS_URL ||
-  (isDev ? "http://127.0.0.1:18000" : "https://cloud.clipcut.5ab.org");
-
-/** ClipCut transcription service (GPU) */
-export const OPENREEL_TRANSCRIBE_URL = "https://cloud.clipcut.5ab.org";
+/** Media shares use a public Pages route while the API domain is being restored. */
+export const SHARE_API_URL = isDev ? OPENREEL_CLOUD_URL : "https://openreel-3pq.pages.dev/api";
 
 /**
  * Third-party API base URLs.

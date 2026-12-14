@@ -44,6 +44,18 @@ function makeStore(): LinkedCaptionEditStore {
 }
 
 describe("linked caption edits", () => {
+  it.each(["left", "right"])("keeps root-linked captions on the overlapping %s split piece", side => {
+    const left = { ...source, duration: 4, metadata: { splitSourceClipId: source.id } };
+    const right = { ...source, id: "piece", startTime: 6, duration: 4, metadata: { splitSourceClipId: source.id } };
+    const store = makeStore();
+    store.project = { ...project, timeline: { ...project.timeline, tracks: project.timeline.tracks.map(track => ({ ...track, clips: track.id === source.trackId ? [left, right] : [] })) } };
+    store.getAllTextClips = () => [
+      { ...captions[0], metadata: { captionSourceClipId: source.id } },
+      { ...captions[1], metadata: { captionSourceClipId: source.id } },
+      { ...captions[1], id: "foreign", metadata: { captionSourceClipId: "unrelated" } },
+    ];
+    expect(getLinkedCaptions(store, side === "left" ? left : right).map(clip => clip.id)).toEqual([side === "left" ? "c1" : "c2"]);
+  });
   it("finds grouped overlapping captions and explicit source links", () => {
     expect(getLinkedCaptions(makeStore(), source).map((clip) => clip.id)).toEqual([
       "c1",
@@ -75,5 +87,24 @@ describe("linked caption edits", () => {
       duration: 0.5,
     });
     expect(store.deleteTextClip).toHaveBeenCalledWith("explicit");
+  });
+
+  it("preserves locked captions for both grouped and explicit source links", () => {
+    const store = makeStore();
+    store.project = {
+      ...project,
+      timeline: {
+        ...project.timeline,
+        tracks: project.timeline.tracks.map((track) => ({
+          ...track,
+          locked: track.id !== source.trackId,
+        })),
+      },
+    };
+    expect(getLinkedCaptions(store, source)).toEqual([]);
+    expect(moveLinkedCaptions(store, source, 5)).toBe(0);
+    expect(trimLinkedCaptions(store, source, 3, 5)).toEqual({ updated: 0, removed: 0 });
+    expect(store.updateOverlayClipTiming).not.toHaveBeenCalled();
+    expect(store.deleteTextClip).not.toHaveBeenCalled();
   });
 });

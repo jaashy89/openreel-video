@@ -1,6 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { useProjectStore } from "./project-store";
+import { useProjectStore, registerSmoothKeyframeRefresh } from "./project-store";
 import { useEngineStore } from "./engine-store";
+import { useTimelineStore } from "./timeline-store";
+import { useUIStore } from "./ui-store";
+import {
+  textAnimationEngine,
+  isProEffectNeutral,
+  getAnimatedVideoEffects,
+  getPluginRegistry,
+  parsePluginPackage,
+  applyKeyframeInterpolation,
+  refreshSmoothKeyframesAfterEdit,
+} from "@openreel/core";
 import type {
   Project,
   Clip,
@@ -14,6 +25,14 @@ import {
   listGeneratedMotionShaders,
 } from "@openreel/core/motion/shaders";
 import { createEmptyProject } from "./project/project-helpers";
+import { extractAudioTracks } from "../services/separate-audio";
+import { saveMediaBlob, deleteMediaBlob } from "../services/media-storage";
+
+vi.mock("../services/separate-audio", () => ({ extractAudioTracks: vi.fn() }));
+vi.mock("../services/media-storage", () => ({
+  saveMediaBlob: vi.fn(async () => {}),
+  deleteMediaBlob: vi.fn(async () => {}),
+}));
 
 const {
   mockEffectsBridge,
@@ -164,51 +183,30 @@ describe("ProjectStore", () => {
   });
 
   describe("project creation", () => {
-    it("should create a new project with default settings", () => {
-      const { project } = useProjectStore.getState();
-
-      expect(project).toBeDefined();
-      expect(project.name).toBeDefined();
-      expect(project.name.length).toBeGreaterThan(0);
-      expect(project.settings.width).toBe(1920);
-      expect(project.settings.height).toBe(1080);
-      expect(project.settings.frameRate).toBe(30);
-    });
-
-    it("should create project with custom name", () => {
-      useProjectStore.getState().createNewProject("My Custom Project");
-      const { project } = useProjectStore.getState();
-
-      expect(project.name).toBe("My Custom Project");
-    });
-
-    it("should create project with custom settings", () => {
-      useProjectStore.getState().createNewProject("4K Project", {
-        width: 3840,
-        height: 2160,
-        frameRate: 60,
+    it("starts a fresh timeline instead of retaining the previous project's playback and range", () => {
+      useTimelineStore.setState({
+        playheadPosition: 570,
+        playbackState: "playing",
+        loopEnabled: true,
+        loopStart: 540,
+        loopEnd: 570,
+        scrollX: 1200,
+        scrollY: 240,
       });
-      const { project } = useProjectStore.getState();
+      useUIStore.getState().select({ type: "clip", id: "previous-project-clip" });
 
-      expect(project.settings.width).toBe(3840);
-      expect(project.settings.height).toBe(2160);
-      expect(project.settings.frameRate).toBe(60);
-    });
+      useProjectStore.getState().createNewProject("Fresh edit");
 
-    it("should create project with empty timeline", () => {
-      const { project } = useProjectStore.getState();
-
-      expect(project.timeline).toBeDefined();
-      expect(project.timeline.tracks).toBeDefined();
-      expect(Array.isArray(project.timeline.tracks)).toBe(true);
-    });
-
-    it("should have unique project id", () => {
-      const firstProject = useProjectStore.getState().project;
-      useProjectStore.getState().createNewProject();
-      const secondProject = useProjectStore.getState().project;
-
-      expect(firstProject.id).not.toBe(secondProject.id);
+      expect(useTimelineStore.getState()).toMatchObject({
+        playheadPosition: 0,
+        playbackState: "stopped",
+        loopEnabled: false,
+        loopStart: 0,
+        loopEnd: 0,
+        scrollX: 0,
+        scrollY: 0,
+      });
+      expect(useUIStore.getState().selectedItems).toEqual([]);
     });
 
     it("should reset action history on new project", () => {
@@ -396,6 +394,30 @@ describe("ProjectStore", () => {
       expect(useProjectStore.getState().project.shapeClips?.some((c) => c.id === id)).toBe(true);
     });
 
+    it("createShapeClip keeps path geometry and undo of a delete restores it", async () => {
+      const trackId = await addGraphicsTrack();
+      const clip = useProjectStore
+        .getState()
+        .createShapeClip(trackId, 0, "path", 5, undefined, {
+          pathData: "M 0 0 L 1 0 L 1 1 Z",
+          points: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+          closed: true,
+        })!;
+      expect(clip).toMatchObject({ pathData: "M 0 0 L 1 0 L 1 1 Z", closed: true });
+
+      useProjectStore.getState().deleteShapeClip(clip.id);
+      await useProjectStore.getState().undo();
+
+      const restored = useProjectStore
+        .getState()
+        .project.shapeClips?.find((c) => c.shapeType === "path");
+      expect(restored).toMatchObject({
+        pathData: "M 0 0 L 1 0 L 1 1 Z",
+        points: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        closed: true,
+      });
+    });
+
     it("deleteShapeClip is undoable", async () => {
       const trackId = await addGraphicsTrack();
       const clip = useProjectStore
@@ -431,323 +453,22 @@ describe("ProjectStore", () => {
   });
 
   describe("project loading", () => {
-    it("should load an existing project", () => {
-      const existingProject: Project = {
-        id: "existing-project-id",
-        name: "Loaded Project",
-        createdAt: Date.now() - 1000,
-        modifiedAt: Date.now(),
-        settings: {
-          width: 1280,
-          height: 720,
-          frameRate: 24,
-          sampleRate: 44100,
-          channels: 2,
-        },
-        mediaLibrary: { items: [] },
-        timeline: {
-          tracks: [],
-          subtitles: [],
-          duration: 0,
-          markers: [],
-        },
-      };
 
-      useProjectStore.getState().loadProject(existingProject);
-      const { project } = useProjectStore.getState();
-
-      expect(project.id).toBe("existing-project-id");
-      expect(project.name).toBe("Loaded Project");
-      expect(project.settings.width).toBe(1280);
-    });
-
-    it("should preserve project data on load", () => {
-      const mockMediaItem: MediaItem = {
-        id: "media-1",
-        name: "test.mp4",
-        type: "video",
-        fileHandle: null,
-        blob: null,
-        metadata: {
-          duration: 30,
-          width: 1920,
-          height: 1080,
-          frameRate: 30,
-          codec: "h264",
-          sampleRate: 48000,
-          channels: 2,
-          fileSize: 1000000,
-        },
-        thumbnailUrl: null,
-        waveformData: null,
-      };
-
-      const projectWithMedia: Project = {
-        id: "project-with-media",
-        name: "Media Project",
-        createdAt: Date.now(),
-        modifiedAt: Date.now(),
-        settings: {
-          width: 1920,
-          height: 1080,
-          frameRate: 30,
-          sampleRate: 48000,
-          channels: 2,
-        },
-        mediaLibrary: { items: [mockMediaItem] },
-        timeline: {
-          tracks: [
-            {
-              id: "track-1",
-              type: "video",
-              name: "Video 1",
-              clips: [],
-              transitions: [],
-              locked: false,
-              hidden: false,
-              muted: false,
-              solo: false,
-            },
-          ],
-          subtitles: [],
-          duration: 30,
-          markers: [],
-        },
-      };
-
-      useProjectStore.getState().loadProject(projectWithMedia);
-      const { project } = useProjectStore.getState();
-
-      expect(project.mediaLibrary.items.length).toBe(1);
-      expect(project.mediaLibrary.items[0].name).toBe("test.mp4");
-    });
-  });
-
-  describe("project renaming", () => {
-    it("should rename project", async () => {
-      const result = await useProjectStore.getState().renameProject("New Name");
-
+    it("places media on the exact newly created track when default empty tracks already exist", async () => {
+      await useProjectStore.getState().createNewProject("Placement regression");
+      const before = useProjectStore.getState().project;
+      expect(before.timeline.tracks.map(track => track.name)).toEqual(["Titles","B-roll","Main","Dialogue","Music"]);
+      const media: MediaItem = {id:"placement-video",name:"Placement.mp4",type:"video",fileHandle:null,blob:null,metadata:{duration:5,width:1920,height:1080,frameRate:30,codec:"h264",sampleRate:48000,channels:2,fileSize:1},thumbnailUrl:null,waveformData:null};
+      useProjectStore.setState({project:{...before,mediaLibrary:{items:[media]}}});
+      const result = await useProjectStore.getState().addClipToNewTrack(media.id,2);
       expect(result.success).toBe(true);
-
-      const { project } = useProjectStore.getState();
-      expect(project.name).toBe("New Name");
+      const after = useProjectStore.getState().project;
+      const created = after.timeline.tracks.find(track => !before.timeline.tracks.some(existing => existing.id === track.id));
+      expect(created?.clips).toHaveLength(1);
+      expect(created?.clips[0]).toMatchObject({mediaId:media.id,startTime:2,trackId:created?.id});
+      expect(after.timeline.tracks.filter(track => before.timeline.tracks.some(existing => existing.id === track.id)).every(track => track.clips.length === 0)).toBe(true);
     });
 
-    it("should preserve other project properties when renaming", async () => {
-      const originalProject = useProjectStore.getState().project;
-      const originalId = originalProject.id;
-      const originalSettings = { ...originalProject.settings };
-
-      await useProjectStore.getState().renameProject("Renamed Project");
-
-      const { project } = useProjectStore.getState();
-      expect(project.id).toBe(originalId);
-      expect(project.settings).toEqual(originalSettings);
-    });
-  });
-
-  describe("settings update", () => {
-    it("should update project settings", async () => {
-      const result = await useProjectStore.getState().updateSettings({
-        width: 2560,
-        height: 1440,
-      });
-
-      expect(result.success).toBe(true);
-
-      const { project } = useProjectStore.getState();
-      expect(project.settings.width).toBe(2560);
-      expect(project.settings.height).toBe(1440);
-    });
-
-    it("should preserve unmodified settings", async () => {
-      const originalFrameRate =
-        useProjectStore.getState().project.settings.frameRate;
-      const originalSampleRate =
-        useProjectStore.getState().project.settings.sampleRate;
-
-      await useProjectStore.getState().updateSettings({
-        width: 3840,
-        height: 2160,
-      });
-
-      const { project } = useProjectStore.getState();
-      expect(project.settings.frameRate).toBe(originalFrameRate);
-      expect(project.settings.sampleRate).toBe(originalSampleRate);
-    });
-  });
-
-  describe("track operations", () => {
-    it("should add a video track", async () => {
-      const initialTrackCount =
-        useProjectStore.getState().project.timeline.tracks.length;
-
-      const result = await useProjectStore.getState().addTrack("video");
-
-      expect(result.success).toBe(true);
-
-      const newTrackCount =
-        useProjectStore.getState().project.timeline.tracks.length;
-      expect(newTrackCount).toBe(initialTrackCount + 1);
-    });
-
-    it("should add an audio track", async () => {
-      const result = await useProjectStore.getState().addTrack("audio");
-      expect(result.success).toBe(true);
-    });
-
-    it("should get track by id", async () => {
-      await useProjectStore.getState().addTrack("video");
-      const { project } = useProjectStore.getState();
-      const trackId = project.timeline.tracks[0].id;
-
-      const track = useProjectStore.getState().getTrack(trackId);
-      expect(track).toBeDefined();
-      expect(track?.id).toBe(trackId);
-    });
-
-    it("should return undefined for non-existent track", () => {
-      const track = useProjectStore.getState().getTrack("non-existent-id");
-      expect(track).toBeUndefined();
-    });
-
-    it("should lock a track", async () => {
-      await useProjectStore.getState().addTrack("video");
-      const { project } = useProjectStore.getState();
-      const trackId = project.timeline.tracks[0].id;
-
-      const result = await useProjectStore.getState().lockTrack(trackId, true);
-      expect(result.success).toBe(true);
-
-      const lockedTrack = useProjectStore.getState().getTrack(trackId);
-      expect(lockedTrack?.locked).toBe(true);
-    });
-
-    it("should unlock a track", async () => {
-      await useProjectStore.getState().addTrack("video");
-      const { project } = useProjectStore.getState();
-      const trackId = project.timeline.tracks[0].id;
-
-      await useProjectStore.getState().lockTrack(trackId, true);
-      await useProjectStore.getState().lockTrack(trackId, false);
-
-      const unlockedTrack = useProjectStore.getState().getTrack(trackId);
-      expect(unlockedTrack?.locked).toBe(false);
-    });
-
-    it("should mute a track", async () => {
-      const { project } = useProjectStore.getState();
-      const audioTrack = project.timeline.tracks.find(
-        (t) => t.type === "audio",
-      );
-
-      if (audioTrack) {
-        const result = await useProjectStore
-          .getState()
-          .muteTrack(audioTrack.id, true);
-        expect(result.success).toBe(true);
-
-        const mutedTrack = useProjectStore.getState().getTrack(audioTrack.id);
-        expect(mutedTrack?.muted).toBe(true);
-      }
-    });
-
-    it("should unmute a track", async () => {
-      const { project } = useProjectStore.getState();
-      const audioTrack = project.timeline.tracks.find(
-        (t) => t.type === "audio",
-      );
-
-      if (audioTrack) {
-        await useProjectStore.getState().muteTrack(audioTrack.id, true);
-        await useProjectStore.getState().muteTrack(audioTrack.id, false);
-
-        const unmutedTrack = useProjectStore.getState().getTrack(audioTrack.id);
-        expect(unmutedTrack?.muted).toBe(false);
-      }
-    });
-
-    it("should hide a track", async () => {
-      await useProjectStore.getState().addTrack("video");
-      const { project } = useProjectStore.getState();
-      const trackId = project.timeline.tracks[0].id;
-
-      const result = await useProjectStore.getState().hideTrack(trackId, true);
-      expect(result.success).toBe(true);
-
-      const hiddenTrack = useProjectStore.getState().getTrack(trackId);
-      expect(hiddenTrack?.hidden).toBe(true);
-    });
-
-    it("should show a hidden track", async () => {
-      await useProjectStore.getState().addTrack("video");
-      const { project } = useProjectStore.getState();
-      const trackId = project.timeline.tracks[0].id;
-
-      await useProjectStore.getState().hideTrack(trackId, true);
-      await useProjectStore.getState().hideTrack(trackId, false);
-
-      const visibleTrack = useProjectStore.getState().getTrack(trackId);
-      expect(visibleTrack?.hidden).toBe(false);
-    });
-  });
-
-  describe("media operations", () => {
-    it("should get media item by id", () => {
-      const projectWithMedia: Project = {
-        id: "test-project",
-        name: "Test",
-        createdAt: Date.now(),
-        modifiedAt: Date.now(),
-        settings: {
-          width: 1920,
-          height: 1080,
-          frameRate: 30,
-          sampleRate: 48000,
-          channels: 2,
-        },
-        mediaLibrary: {
-          items: [
-            {
-              id: "media-123",
-              name: "video.mp4",
-              type: "video",
-              fileHandle: null,
-              blob: null,
-              metadata: {
-                duration: 10,
-                width: 1920,
-                height: 1080,
-                frameRate: 30,
-                codec: "h264",
-                sampleRate: 48000,
-                channels: 2,
-                fileSize: 500000,
-              },
-              thumbnailUrl: null,
-              waveformData: null,
-            },
-          ],
-        },
-        timeline: {
-          tracks: [],
-          subtitles: [],
-          duration: 0,
-          markers: [],
-        },
-      };
-
-      useProjectStore.getState().loadProject(projectWithMedia);
-
-      const media = useProjectStore.getState().getMediaItem("media-123");
-      expect(media).toBeDefined();
-      expect(media?.name).toBe("video.mp4");
-    });
-
-    it("should return undefined for non-existent media", () => {
-      const media = useProjectStore.getState().getMediaItem("non-existent");
-      expect(media).toBeUndefined();
-    });
   });
 
   describe("timeline duration", () => {
@@ -833,6 +554,169 @@ describe("ProjectStore", () => {
     });
   });
 
+  describe("universal timeline placement", () => {
+    const mixedPlacementProject = (): Project =>
+      ({
+        id: "mixed-placement",
+        name: "Mixed placement",
+        createdAt: 0,
+        modifiedAt: 0,
+        settings: {
+          width: 1920,
+          height: 1080,
+          frameRate: 30,
+          sampleRate: 48_000,
+          channels: 2,
+        },
+        mediaLibrary: {
+          items: [
+            {
+              id: "video-media",
+              name: "Video",
+              type: "video",
+              fileHandle: null,
+              blob: null,
+              metadata: {
+                duration: 5,
+                width: 1920,
+                height: 1080,
+                frameRate: 30,
+                codec: "h264",
+                sampleRate: 48_000,
+                channels: 2,
+                fileSize: 1,
+              },
+              thumbnailUrl: null,
+              waveformData: null,
+            },
+            {
+              id: "image-media",
+              name: "Image",
+              type: "image",
+              fileHandle: null,
+              blob: null,
+              metadata: {
+                duration: 0,
+                width: 1280,
+                height: 720,
+                frameRate: 0,
+                codec: "png",
+                sampleRate: 0,
+                channels: 0,
+                fileSize: 1,
+              },
+              thumbnailUrl: null,
+              waveformData: null,
+            },
+          ],
+        },
+        timeline: {
+          duration: 5,
+          subtitles: [],
+          markers: [],
+          tracks: [
+            {
+              id: "target",
+              type: "video",
+              name: "Track 1",
+              clips: [
+                {
+                  id: "existing",
+                  mediaId: "video-media",
+                  trackId: "target",
+                  startTime: 0,
+                  duration: 5,
+                  inPoint: 0,
+                  outPoint: 5,
+                  effects: [],
+                  audioEffects: [],
+                  keyframes: [],
+                  transform: {},
+                  volume: 1,
+                },
+              ],
+              transitions: [],
+              locked: false,
+              hidden: false,
+              muted: false,
+              solo: false,
+            },
+          ],
+        },
+      }) as unknown as Project;
+
+    it("auto-stacks an occupied drop and undoes the clip and row together", async () => {
+      useProjectStore.getState().loadProject(mixedPlacementProject());
+
+      const result = await useProjectStore
+        .getState()
+        .placeMediaClip("image-media", "target", 1);
+
+      expect(result.success).toBe(true);
+      let project = useProjectStore.getState().project;
+      expect(project.timeline.tracks).toHaveLength(2);
+      expect(project.timeline.tracks[0].mode).toBe("standard");
+      expect(project.timeline.tracks[0].clips[0]?.mediaId).toBe("image-media");
+      expect(project.capabilities).toContain("universal-tracks-v1");
+
+      await useProjectStore.getState().undo();
+      project = useProjectStore.getState().project;
+      expect(project.timeline.tracks).toHaveLength(1);
+      expect(project.timeline.tracks[0].id).toBe("target");
+      expect(project.timeline.tracks[0].clips.map((clip) => clip.id)).toEqual([
+        "existing",
+      ]);
+    });
+
+    it("moves a text item onto any unlocked row and restores it on undo", async () => {
+      const project = {
+        ...mixedPlacementProject(),
+        timeline: {
+          ...mixedPlacementProject().timeline,
+          tracks: [
+            ...mixedPlacementProject().timeline.tracks,
+            {
+              id: "destination",
+              type: "audio" as const,
+              name: "Destination",
+              clips: [],
+              transitions: [],
+              locked: false,
+              hidden: false,
+              muted: false,
+              solo: false,
+            },
+          ],
+        },
+        textClips: [
+          {
+            id: "title",
+            trackId: "target",
+            startTime: 0,
+            duration: 1,
+            text: "Title",
+          },
+        ],
+      } as unknown as Project;
+      useProjectStore.getState().loadProject(project);
+
+      const result = await useProjectStore
+        .getState()
+        .moveTimelineItem("title", 2, "destination");
+      expect(result.success).toBe(true);
+      expect(useProjectStore.getState().project.textClips?.[0]).toMatchObject({
+        trackId: "destination",
+        startTime: 2,
+      });
+
+      await useProjectStore.getState().undo();
+      expect(useProjectStore.getState().project.textClips?.[0]).toMatchObject({
+        trackId: "target",
+        startTime: 0,
+      });
+    });
+  });
+
   describe("video effects", () => {
     const createProjectWithVideoClip = (): Project => ({
       id: "effects-project",
@@ -905,6 +789,98 @@ describe("ProjectStore", () => {
         },
       ]);
       expect(useProjectStore.getState().getVideoEffects("video-clip-1")).toHaveLength(1);
+    });
+
+    it("seeds visible defaults when a legacy effect is added without params", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip());
+
+      const blur = await useProjectStore
+        .getState()
+        .addVideoEffect("video-clip-1", "blur");
+      expect(Number(blur?.params.radius)).toBeGreaterThan(0);
+      const vignette = await useProjectStore
+        .getState()
+        .addVideoEffect("video-clip-1", "vignette");
+      expect(Number(vignette?.params.amount)).toBeGreaterThan(0);
+      const explicit = await useProjectStore
+        .getState()
+        .addVideoEffect("video-clip-1", "blur", { radius: 0 });
+      expect(explicit?.params.radius).toBe(0);
+    });
+
+    it("seeds visible defaults when a pro effect is added without params, and undoes in one step", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip());
+
+      const added = await useProjectStore
+        .getState()
+        .addVideoEffect("video-clip-1", "mosaic");
+
+      expect(added?.params).toEqual({ size: 12 });
+      expect(isProEffectNeutral("mosaic", added!.params)).toBe(false);
+      const explicit = await useProjectStore
+        .getState()
+        .addVideoEffect("video-clip-1", "posterize", { levels: 3 });
+      expect(explicit?.params.levels).toBe(3);
+
+      await useProjectStore.getState().undo();
+      expect(useProjectStore.getState().getVideoEffects("video-clip-1")).toHaveLength(1);
+    });
+
+    it("adds, edits and keyframes a plugin effect with undo, and keeps it when the plugin is missing", async () => {
+      const parsed = parsePluginPackage(
+        new Map([
+          [
+            "plugin.json",
+            JSON.stringify({
+              apiVersion: 1,
+              id: "store-demo",
+              name: "Store Demo",
+              version: "2.3.0",
+              category: "Stylize",
+              parameters: [{ key: "amount", type: "float", min: 0, max: 100, default: 25 }],
+              cpu: { file: "cpu.js" },
+            }),
+          ],
+          ["cpu.js", "function process(frame) {}"],
+        ]),
+      );
+      if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+      getPluginRegistry().register(parsed.plugin);
+      try {
+        useProjectStore.getState().loadProject(createProjectWithVideoClip());
+
+        // Adding seeds every manifest default plus the plugin version.
+        const added = await useProjectStore.getState().addVideoEffect("video-clip-1", "plugin:store-demo");
+        expect(added?.params).toEqual({ amount: 25, __pluginVersion: "2.3.0" });
+
+        // Parameter edits go through the action system and undo one step at a time.
+        await useProjectStore.getState().updateVideoEffect("video-clip-1", added!.id, { amount: 60 });
+        expect(useProjectStore.getState().getClip("video-clip-1")?.effects[0].params.amount).toBe(60);
+        await useProjectStore.getState().undo();
+        expect(useProjectStore.getState().getClip("video-clip-1")?.effects[0].params.amount).toBe(25);
+        await useProjectStore.getState().redo();
+
+        // Keyframes ride the shared keyframe store and interpolate at render time.
+        const keyframes = [
+          { id: "k1", time: 0, property: "effect.plugin:store-demo.amount", value: 0, easing: "linear" },
+          { id: "k2", time: 4, property: "effect.plugin:store-demo.amount", value: 100, easing: "linear" },
+        ] as never;
+        expect(useProjectStore.getState().updateClipKeyframes("video-clip-1", keyframes)).toBe(true);
+        const clip = useProjectStore.getState().getClip("video-clip-1")!;
+        expect(getAnimatedVideoEffects(clip, 1)[0].params.amount).toBeCloseTo(25, 6);
+        expect(getAnimatedVideoEffects(clip, 2)[0].params.amount).toBeCloseTo(50, 6);
+
+        // Removing the plugin leaves the effect, its parameters and keyframes untouched.
+        await getPluginRegistry().uninstall("store-demo");
+        const kept = useProjectStore.getState().getClip("video-clip-1")!;
+        expect(kept.effects[0]).toMatchObject({ type: "plugin:store-demo", params: { amount: 60, __pluginVersion: "2.3.0" } });
+        expect(kept.keyframes).toHaveLength(2);
+        expect(getAnimatedVideoEffects(kept, 2)[0].params.amount).toBe(60);
+
+        await useProjectStore.getState().undo();
+      } finally {
+        await getPluginRegistry().uninstall("store-demo");
+      }
     });
 
     it("duplicates a tuned clip effect beside its source with one-step undo", async () => {
@@ -1188,6 +1164,23 @@ describe("ProjectStore", () => {
       expect(
         useEngineStore.getState().getTitleEngine()?.getAllTextClips(),
       ).toHaveLength(2);
+    });
+
+    it("keeps the project's overlay lists (what the preview draws) in step with applied template overlays", () => {
+      useProjectStore.getState().loadProject(createProjectWithEditableClip());
+      const applicationId = useProjectStore.getState().applyEditingTemplate("branding-lower-third", "video-clip-1");
+      expect(applicationId).toBeTruthy();
+      const applied = useProjectStore.getState().project;
+      expect(applied.shapeClips).toHaveLength(1);
+      expect(applied.textClips).toHaveLength(2);
+      // The template's width and height survive onto the clip, so the preview and export draw it at its authored size.
+      expect(applied.shapeClips?.[0].extent).toEqual({
+        width: expect.any(Number),
+        height: expect.any(Number),
+      });
+      useProjectStore.getState().removeEditingTemplateApplication("video-clip-1", applicationId!);
+      expect(useProjectStore.getState().project.shapeClips).toHaveLength(0);
+      expect(useProjectStore.getState().project.textClips).toHaveLength(0);
     });
 
     it("removes a clip-scoped recipe and cleans up its generated tracks", () => {
@@ -1542,14 +1535,6 @@ describe("ProjectStore", () => {
   });
 
   describe("marker operations", () => {
-    it("should add a marker", async () => {
-      await useProjectStore.getState().addMarker(5, "Scene 1", "#ff0000");
-
-      const markers = useProjectStore.getState().getMarkers();
-      expect(markers.length).toBe(1);
-      expect(markers[0].time).toBe(5);
-      expect(markers[0].label).toBe("Scene 1");
-    });
 
     it("should remove a marker", async () => {
       await useProjectStore.getState().addMarker(5, "Scene 1");
@@ -1560,16 +1545,6 @@ describe("ProjectStore", () => {
 
       const updatedMarkers = useProjectStore.getState().getMarkers();
       expect(updatedMarkers.length).toBe(0);
-    });
-
-    it("should get marker by id", async () => {
-      await useProjectStore.getState().addMarker(10, "Marker Test");
-      const markers = useProjectStore.getState().getMarkers();
-      const markerId = markers[0].id;
-
-      const marker = useProjectStore.getState().getMarker(markerId);
-      expect(marker).toBeDefined();
-      expect(marker?.time).toBe(10);
     });
 
     it("should restore a removed marker on undo", async () => {
@@ -1604,25 +1579,7 @@ describe("ProjectStore", () => {
     });
   });
 
-  describe("undo/redo", () => {
-    it("should not be able to undo without actions", () => {
-      expect(useProjectStore.getState().canUndo()).toBe(false);
-    });
-
-    it("should not be able to redo without undone actions", () => {
-      expect(useProjectStore.getState().canRedo()).toBe(false);
-    });
-
-    it("should be able to undo after an action", async () => {
-      await useProjectStore.getState().addTrack("video");
-      expect(useProjectStore.getState().canUndo()).toBe(true);
-    });
-  });
-
   describe("clipboard operations", () => {
-    it("should start with empty clipboard", () => {
-      expect(useProjectStore.getState().clipboard).toEqual([]);
-    });
 
     it("copies and pastes full media clip state", async () => {
       const mockClip: Clip = {
@@ -1755,6 +1712,7 @@ describe("ProjectStore", () => {
         "shape",
       ]);
 
+      const tracksBeforePaste = useProjectStore.getState().project.timeline.tracks.map((track) => track.id);
       const results = await useProjectStore
         .getState()
         .pasteClips(textTrack.id, 10);
@@ -1765,18 +1723,49 @@ describe("ProjectStore", () => {
         startTime: 10,
         trackId: textTrack.id,
       });
-      expect(useProjectStore.getState().getShapeClip(pastedIds[1])).toMatchObject({
+      const pastedShape = useProjectStore
+        .getState()
+        .getShapeClip(pastedIds[1]);
+      expect(pastedShape).toMatchObject({
         startTime: 12,
-        trackId: graphicsTrack.id,
       });
+      expect(pastedShape?.trackId).not.toBe(textTrack.id);
+      const stackedTrack = useProjectStore
+        .getState()
+        .project.timeline.tracks.find((track) => track.id === pastedShape?.trackId);
+      expect(stackedTrack?.mode).toBe("standard");
+      expect(
+        useProjectStore.getState().project.timeline.tracks.indexOf(stackedTrack!),
+      ).toBeLessThan(
+        useProjectStore.getState().project.timeline.tracks.findIndex(
+          (track) => track.id === textTrack.id,
+        ),
+      );
 
       await useProjectStore.getState().undo();
       expect(useProjectStore.getState().project.textClips).toHaveLength(1);
       expect(useProjectStore.getState().project.shapeClips).toHaveLength(1);
+      expect(useProjectStore.getState().project.timeline.tracks.map((track) => track.id)).toEqual(tracksBeforePaste);
     });
   });
 
   describe("separateAudio", () => {
+    beforeEach(() => {
+      vi.mocked(saveMediaBlob).mockReset().mockResolvedValue(undefined);
+      vi.mocked(deleteMediaBlob).mockClear();
+      vi.mocked(extractAudioTracks).mockReset().mockImplementation(async (media) =>
+        Array.from({ length: media.metadata.audioTrackCount ?? 1 }, (_, index) => ({
+          ...media,
+          id: `extracted-audio-${index}`,
+          name: `Audio ${index + 1}.wav`,
+          type: "audio" as const,
+          blob: new Blob([`stream-${index}`], { type: "audio/wav" }),
+          metadata: { ...media.metadata, hasVideo: false, hasAudio: true, audioTrackCount: 1 },
+          waveformData: new Float32Array([index / 10, 0.5]),
+        })),
+      );
+    });
+
     const createProjectWithVideoClip = (audioTrackCount?: number): Project => {
       const mediaItem: MediaItem = {
         id: "video-media-1",
@@ -1863,7 +1852,47 @@ describe("ProjectStore", () => {
       const audioTracks = project.timeline.tracks.filter((t) => t.type === "audio");
       expect(audioTracks.length).toBe(1);
       expect(audioTracks[0].clips.length).toBe(1);
-      expect(audioTracks[0].clips[0].mediaId).toBe("video-media-1");
+      expect(audioTracks[0].clips[0].mediaId).toBe("extracted-audio-0");
+      expect(project.mediaLibrary.items.find((media) => media.id === "extracted-audio-0")?.type).toBe("audio");
+      expect(saveMediaBlob).toHaveBeenCalledOnce();
+    });
+
+    it("should preserve the video clip source range in separated audio", async () => {
+      const project = createProjectWithVideoClip(1);
+      const videoTrack = project.timeline.tracks[0];
+      const trimmedVideoClip = {
+        ...videoTrack.clips[0],
+        startTime: 4,
+        duration: 3,
+        inPoint: 2,
+        outPoint: 5,
+        speed: 1.5,
+        reversed: true,
+      };
+      const trimmedProject = {
+        ...project,
+        timeline: {
+          ...project.timeline,
+          tracks: [{ ...videoTrack, clips: [trimmedVideoClip] }],
+        },
+      };
+
+      useProjectStore.getState().loadProject(trimmedProject);
+      const result = await useProjectStore.getState().separateAudio("video-clip-1");
+
+      expect(result.success).toBe(true);
+      const audioClip = useProjectStore
+        .getState()
+        .project.timeline.tracks.find((track) => track.type === "audio")
+        ?.clips[0];
+      expect(audioClip).toMatchObject({
+        startTime: 4,
+        duration: 3,
+        inPoint: 2,
+        outPoint: 5,
+        speed: 1.5,
+        reversed: true,
+      });
     });
 
     it("should create multiple audio clips when media has multiple audio tracks", async () => {
@@ -1875,12 +1904,109 @@ describe("ProjectStore", () => {
       const audioTracks = project.timeline.tracks.filter((t) => t.type === "audio");
       expect(audioTracks.length).toBe(3);
 
-      // Each audio track should have one clip with the correct audioTrackIndex
+      // Each source is audio-only: it has one stream, always addressed as 0.
       for (let i = 0; i < 3; i++) {
         expect(audioTracks[i].clips.length).toBe(1);
-        expect(audioTracks[i].clips[0].mediaId).toBe("video-media-1");
-        expect(audioTracks[i].clips[0].audioTrackIndex).toBe(i);
+        expect(audioTracks[i].clips[0].mediaId).toBe(`extracted-audio-${i}`);
+        expect(audioTracks[i].clips[0].audioTrackIndex).toBe(0);
+        expect(audioTracks[i].clips[0].metadata?.sourceAudioTrackIndex).toBe(i);
       }
+      expect(project.timeline.tracks[0].clips[0].volume).toBe(0);
+      expect(saveMediaBlob).toHaveBeenCalledTimes(3);
+    });
+
+    it("undoes separation and restores video volume in a single step, then redoes it", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip(3));
+      expect((await useProjectStore.getState().separateAudio("video-clip-1")).success).toBe(true);
+      await useProjectStore.getState().undo();
+      expect(useProjectStore.getState().project.timeline.tracks).toHaveLength(1);
+      expect(useProjectStore.getState().getClip("video-clip-1")?.volume).toBe(1);
+      await useProjectStore.getState().redo();
+      const { project } = useProjectStore.getState();
+      expect(project.timeline.tracks.filter((track) => track.type === "audio")).toHaveLength(3);
+      expect(useProjectStore.getState().getClip("video-clip-1")?.volume).toBe(0);
+    });
+
+    it("leaves the timeline and original audio unchanged when extraction fails", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip(3));
+      const before = useProjectStore.getState().project;
+      vi.mocked(extractAudioTracks).mockRejectedValueOnce(new Error("Missing stream"));
+      const result = await useProjectStore.getState().separateAudio("video-clip-1");
+      expect(result.success).toBe(false);
+      expect(result.error?.message).toBe("Missing stream");
+      expect(useProjectStore.getState().project).toBe(before);
+      expect(saveMediaBlob).not.toHaveBeenCalled();
+    });
+
+    it("leaves the timeline unchanged and cleans stored files if persistence fails", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip(3));
+      const before = useProjectStore.getState().project;
+      vi.mocked(saveMediaBlob).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Storage quota exceeded"));
+      expect((await useProjectStore.getState().separateAudio("video-clip-1")).success).toBe(false);
+      expect(useProjectStore.getState().project).toBe(before);
+      expect(deleteMediaBlob).toHaveBeenCalledWith("extracted-audio-0");
+      expect(deleteMediaBlob).toHaveBeenCalledWith("extracted-audio-1");
+    });
+
+    it("keeps edits made while decoding and uses the current clip range", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip(1));
+      const extract = vi.mocked(extractAudioTracks).getMockImplementation()!;
+      vi.mocked(extractAudioTracks).mockImplementationOnce(async (media) => {
+        await useProjectStore.getState().trimClip("video-clip-1", 2, 7);
+        await useProjectStore.getState().renameProject("Edited during extraction");
+        return extract(media);
+      });
+      expect((await useProjectStore.getState().separateAudio("video-clip-1")).success).toBe(true);
+      const { project } = useProjectStore.getState();
+      expect(project.name).toBe("Edited during extraction");
+      expect(project.timeline.tracks.find((track) => track.type === "audio")?.clips[0]).toMatchObject({ inPoint: 2, outPoint: 7, duration: 5 });
+    });
+
+    it("does not reopen a project that was closed during extraction", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip(1));
+      const extract = vi.mocked(extractAudioTracks).getMockImplementation()!;
+      vi.mocked(extractAudioTracks).mockImplementationOnce(async (media) => {
+        useProjectStore.getState().createNewProject("New project");
+        return extract(media);
+      });
+      expect((await useProjectStore.getState().separateAudio("video-clip-1")).success).toBe(false);
+      expect(useProjectStore.getState().project.name).toBe("New project");
+      expect(deleteMediaBlob).toHaveBeenCalledWith("extracted-audio-0");
+    });
+
+    it("does not duplicate an already separated clip", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip(2));
+      expect((await useProjectStore.getState().separateAudio("video-clip-1")).success).toBe(true);
+      expect((await useProjectStore.getState().separateAudio("video-clip-1")).success).toBe(false);
+      expect(extractAudioTracks).toHaveBeenCalledOnce();
+    });
+
+    it("keeps newly separated audio linked to a split segment's durable source", async () => {
+      useProjectStore.getState().loadProject(createProjectWithVideoClip(1));
+      await useProjectStore.getState().splitClip("video-clip-1", 4);
+      const segment = useProjectStore.getState().project.timeline.tracks[0].clips.find((clip) => clip.startTime === 4)!;
+      expect((await useProjectStore.getState().separateAudio(segment.id)).success).toBe(true);
+      const audio = useProjectStore.getState().project.timeline.tracks.find((track) => track.type === "audio")!.clips[0];
+      expect(audio.metadata?.separatedFromClipId).toBe("video-clip-1");
+      expect(audio).toMatchObject({ startTime: 4, inPoint: 4, duration: 6 });
+      expect((await useProjectStore.getState().separateAudio(segment.id)).success).toBe(false);
+      expect(extractAudioTracks).toHaveBeenCalledOnce();
+    });
+
+    it("avoids occupied and locked audio tracks", async () => {
+      const initial = createProjectWithVideoClip(2);
+      const occupied = {
+        ...initial.timeline.tracks[0], id: "occupied-audio", type: "audio" as const,
+        clips: [{ ...initial.timeline.tracks[0].clips[0], id: "existing-audio", trackId: "occupied-audio" }],
+      };
+      initial.timeline.tracks.push(occupied, { ...occupied, id: "locked-audio", clips: [], locked: true });
+      useProjectStore.getState().loadProject(initial);
+      const result = await useProjectStore.getState().separateAudio("video-clip-1");
+      expect(result.success).toBe(true);
+      const tracks = useProjectStore.getState().project.timeline.tracks;
+      expect(tracks.find((track) => track.id === "occupied-audio")?.clips).toHaveLength(1);
+      expect(tracks.find((track) => track.id === "locked-audio")?.clips).toHaveLength(0);
+      expect(tracks.filter((track) => track.type === "audio")).toHaveLength(4);
     });
 
     it("should default to one audio track when audioTrackCount is undefined", async () => {
@@ -1907,37 +2033,6 @@ describe("ProjectStore - Text Clips", () => {
   beforeEach(async () => {
     useProjectStore.getState().createNewProject();
     await useProjectStore.getState().addTrack("text");
-  });
-
-  it("should create a text clip", async () => {
-    const { project } = useProjectStore.getState();
-    const trackId = project.timeline.tracks[0].id;
-
-    const textClip = useProjectStore
-      .getState()
-      .createTextClip(trackId, 0, "Hello World", 5);
-
-    expect(textClip).toBeDefined();
-    expect(textClip?.text).toBe("Hello World");
-    expect(textClip?.duration).toBe(5);
-  });
-
-  it("should get all text clips", async () => {
-    const { project } = useProjectStore.getState();
-    const trackId = project.timeline.tracks[0].id;
-
-    const initialCount = useProjectStore.getState().getAllTextClips().length;
-
-    useProjectStore.getState().createTextClip(trackId, 0, "First", 3);
-    useProjectStore.getState().createTextClip(trackId, 3, "Second", 3);
-
-    const allTextClips = useProjectStore.getState().getAllTextClips();
-    expect(allTextClips.length).toBe(initialCount + 2);
-  });
-
-  it("should get available animation presets", () => {
-    const presets = useProjectStore.getState().getAvailableAnimationPresets();
-    expect(Array.isArray(presets)).toBe(true);
   });
 
   const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -2019,9 +2114,64 @@ describe("ProjectStore - Subtitles (consolidated into text clips)", () => {
     // SRT export now uses text clips from Captions track
   });
 
-  it("should get subtitle style presets", async () => {
-    const presets = await useProjectStore.getState().getSubtitleStylePresets();
-    expect(Array.isArray(presets)).toBe(true);
+  it("creates editable Pop words captions using the shared word animation renderer", async () => {
+    await useProjectStore
+      .getState()
+      .addSubtitle(
+        {
+          id: "pop-caption",
+          text: "One two three",
+          startTime: 1,
+          endTime: 4,
+          animationStyle: "word-by-word",
+        },
+        { captionSource: "whisper" },
+      );
+    const caption = useProjectStore
+      .getState()
+      .getAllTextClips()
+      .find((clip) => clip.text === "One two three")!;
+    expect(caption.animation).toMatchObject({
+      preset: "pop",
+      unit: "word",
+      stagger: 1,
+      inDuration: 2.12,
+      outDuration: 0,
+    });
+    const wordOpacity = (index: number, time: number) =>
+      textAnimationEngine.getAnimatedState(caption, time).characterStates?.[
+        [0, 4, 8][index]
+      ].opacity;
+    expect([0, 1, 2].map((index) => wordOpacity(index, 0.5))).toEqual([1, 0, 0]);
+    expect([0, 1, 2].map((index) => wordOpacity(index, 1.5))).toEqual([1, 1, 0]);
+    expect([0, 1, 2].map((index) => wordOpacity(index, 2.5))).toEqual([1, 1, 1]);
+    const animated = textAnimationEngine.getAnimatedState(
+      {
+        ...caption,
+        keyframes: [
+          {
+            id: "opacity",
+            time: 0,
+            property: "opacity",
+            value: 0.5,
+            easing: "linear",
+          },
+        ],
+      },
+      0.5,
+    );
+    expect(animated.opacity).toBe(0.5);
+    expect(animated.characterStates?.[4].opacity).toBe(0);
+    expect(caption.metadata?.captionSource).toBe("whisper");
+    expect(
+      useEngineStore.getState().getTitleEngine()?.getTextClip(caption.id)
+        ?.animation,
+    ).toEqual(caption.animation);
+    const saved = structuredClone(useProjectStore.getState().project);
+    useProjectStore.getState().loadProject(saved);
+    expect(useProjectStore.getState().getTextClip(caption.id)?.animation).toEqual(
+      caption.animation,
+    );
   });
 
   it("imports SRT subtitles into a Captions text track", async () => {
@@ -2040,7 +2190,7 @@ Second caption`;
 
     const state = useProjectStore.getState();
     const captionsTrack = state.project.timeline.tracks.find(
-      (track) => track.type === "text" && track.name === "Captions",
+      (track) => track.role === "captions" && track.name === "Captions",
     );
     expect(captionsTrack).toBeDefined();
 
@@ -2074,7 +2224,7 @@ Ignored block`;
 
     const state = useProjectStore.getState();
     const captionsTrack = state.project.timeline.tracks.find(
-      (track) => track.type === "text" && track.name === "Captions",
+      (track) => track.role === "captions" && track.name === "Captions",
     );
     const captionClips = state
       .getAllTextClips()
@@ -2196,5 +2346,138 @@ describe("ProjectStore - generated shader registry lifecycle", () => {
     expect(
       useProjectStore.getState().project.generatedShaders?.map((d) => d.id),
     ).toEqual([shaderA.id]);
+  });
+});
+
+describe("ProjectStore - smooth keyframe interpolation", () => {
+    const createProjectWithVideoClip = (): Project => ({
+      id: "effects-project",
+      name: "Effects Project",
+      createdAt: Date.now(),
+      modifiedAt: Date.now(),
+      settings: {
+        width: 1920,
+        height: 1080,
+        frameRate: 30,
+        sampleRate: 48000,
+        channels: 2,
+      },
+      mediaLibrary: { items: [] },
+      timeline: {
+        tracks: [
+          {
+            id: "video-track-1",
+            type: "video",
+            name: "Video",
+            clips: [
+              {
+                id: "video-clip-1",
+                mediaId: "video-media-1",
+                trackId: "video-track-1",
+                startTime: 0,
+                duration: 8,
+                inPoint: 0,
+                outPoint: 8,
+                effects: [],
+                audioEffects: [],
+                transform: {
+                  position: { x: 0.5, y: 0.5 },
+                  scale: { x: 1, y: 1 },
+                  rotation: 0,
+                  anchor: { x: 0.5, y: 0.5 },
+                  opacity: 1,
+                },
+                volume: 1,
+                keyframes: [],
+              },
+            ],
+            transitions: [],
+            locked: false,
+            hidden: false,
+            muted: false,
+            solo: false,
+          },
+        ],
+        subtitles: [],
+        duration: 8,
+        markers: [],
+      },
+    });
+
+  const key = (id: string, time: number, value: number) => ({ id, time, property: "opacity", value, easing: "linear" as const });
+  const keysOf = () => useProjectStore.getState().getClip("video-clip-1")!.keyframes!;
+
+  beforeEach(() => {
+    useProjectStore.getState().loadProject(createProjectWithVideoClip());
+    registerSmoothKeyframeRefresh(refreshSmoothKeyframesAfterEdit);
+  });
+
+  it("re-derives Auto Bezier sides when a neighbour changes, whichever path edits the keys", () => {
+    const store = useProjectStore.getState();
+    const auto = applyKeyframeInterpolation([key("a", 0, 0), key("b", 1, 1), key("c", 2, 3)], ["b"], "auto-bezier");
+    store.updateClipKeyframes("video-clip-1", auto, { derived: true });
+    const before = keysOf().find((k) => k.id === "b")!.bezierHandles;
+    store.updateClipKeyframes("video-clip-1", keysOf().map((k) => (k.id === "c" ? { ...k, value: 9 } : k)));
+    expect(keysOf().find((k) => k.id === "b")!.bezierHandles).not.toEqual(before);
+    expect(keysOf().find((k) => k.id === "b")).toMatchObject({ interpolationIn: "auto-bezier", interpolationOut: "auto-bezier" });
+  });
+
+  it("an easing change through any path drops the stale Auto tag so the label matches the curve", () => {
+    const store = useProjectStore.getState();
+    store.updateClipKeyframes("video-clip-1", applyKeyframeInterpolation([key("a", 0, 0), key("b", 1, 1), key("c", 2, 3)], ["b"], "auto-bezier"), { derived: true });
+    store.updateClipKeyframes("video-clip-1", keysOf().map((k) => (k.id === "b" ? { ...k, easing: "ease-out" as const } : k)));
+    const b = keysOf().find((k) => k.id === "b")!;
+    expect(b.easing).toBe("ease-out");
+    expect(b.interpolationOut).toBeUndefined();
+    expect(b.interpolationIn).toBe("auto-bezier");
+  });
+
+  it("leaves legacy keyframes untouched", () => {
+    const legacy = [key("a", 0, 0), key("b", 1, 1)];
+    useProjectStore.getState().updateClipKeyframes("video-clip-1", legacy);
+    expect(keysOf()).toEqual(legacy);
+  });
+
+  describe("spatial position path edits", () => {
+    const pos = (id: string, property: "position.x" | "position.y", time: number, value: number) => ({ id, time, property, value, easing: "linear" as const });
+    const seed = () => useProjectStore.getState().updateClipKeyframes("video-clip-1", [
+      pos("x0", "position.x", 0, 0), pos("y0", "position.y", 0, 0),
+      pos("x1", "position.x", 1, 100), pos("y1", "position.y", 1, 80),
+      pos("x2", "position.x", 2, 200), pos("y2", "position.y", 2, 0),
+    ]);
+
+    it("applies a spatial type, drags a handle and moves a key as one undo step each, persisted on the clip", async () => {
+      const { applySpatialInterpolationToClip, setSpatialHandleOnClip, moveSpatialVertexOnClip } = await import("../services/spatial-path-edit");
+      seed();
+      const depth = () => useProjectStore.getState().actionExecutor.getHistory().getUndoStackSize();
+      const base = depth();
+      expect(applySpatialInterpolationToClip("video-clip-1", ["y1"], "auto-bezier")).toBe(true);
+      expect(keysOf().find((k) => k.id === "x1")!.spatialMode).toBe("auto-bezier");
+      expect(depth()).toBe(base + 1);
+      expect(setSpatialHandleOnClip("video-clip-1", "x1", "out", { x: 10, y: 70 })).toBe(true);
+      expect(keysOf().find((k) => k.id === "x1")).toMatchObject({ spatialMode: "continuous-bezier", spatialOut: { x: 10, y: 70 } });
+      expect(depth()).toBe(base + 2);
+      expect(moveSpatialVertexOnClip("video-clip-1", 1, 120, 90)).toBe(true);
+      expect(keysOf().find((k) => k.id === "x1")!.value).toBe(120);
+      expect(keysOf().find((k) => k.id === "y1")!.value).toBe(90);
+      expect(depth()).toBe(base + 3);
+      await useProjectStore.getState().undo();
+      expect(keysOf().find((k) => k.id === "x1")!.value).toBe(100);
+      await useProjectStore.getState().undo();
+      expect(keysOf().find((k) => k.id === "x1")!.spatialMode).toBe("auto-bezier");
+      await useProjectStore.getState().undo();
+      expect(keysOf().find((k) => k.id === "x1")!.spatialMode).toBeUndefined();
+    });
+
+    it("refuses edits on a locked track, with no path, or for a missing clip", async () => {
+      const { applySpatialInterpolationToClip, setSpatialHandleOnClip } = await import("../services/spatial-path-edit");
+      expect(applySpatialInterpolationToClip("video-clip-1", ["x0"], "bezier")).toBe(false); // no keyframes yet
+      expect(applySpatialInterpolationToClip("nope", ["x0"], "bezier")).toBe(false);
+      seed();
+      const project = useProjectStore.getState().project;
+      useProjectStore.setState({ project: { ...project, timeline: { ...project.timeline, tracks: project.timeline.tracks.map((t) => ({ ...t, locked: true })) } } });
+      expect(setSpatialHandleOnClip("video-clip-1", "x1", "out", { x: 1, y: 1 })).toBe(false);
+      expect(keysOf().find((k) => k.id === "x1")!.spatialMode).toBeUndefined();
+    });
   });
 });

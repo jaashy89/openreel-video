@@ -1,6 +1,16 @@
+import { currentBurnInSource } from "../../../utils/burn-in-source";
+import { useProjectStore } from "../../../stores/project-store";
 import {
-  textAnimationEngine,
   titleEngine,
+  getAnimatedVideoEffects,
+  hasAnimatedVideoEffects,
+  hasAnimatedColorGrading,
+  getAnimatedColorGrading,
+  isRenderableVideoEffect,
+  applyIrisMaskToContext,
+  isIrisShape,
+  type VideoEffectSource,
+  type Effect,
   type TextClip,
   type ShapeClip,
   type SVGClip,
@@ -14,19 +24,88 @@ import {
   type EmphasisAnimation,
   isNeutralColorGrading,
   type TransitionEdge,
+  resolveCanvasFitDimensions,
+  planSvgRaster,
+  padSvgForRaster,
+  SVG_RASTER_PAD,
+  type Clip,
+  applyInputTransformToBitmap,
+  drawShapePathCentered,
 } from "@openreel/core";
-import * as THREE from "three";
+import type { SubtitleStyle } from "@openreel/core";
+import { applyObjectRemovalToBitmap, clipHasObjectRemoval } from "@openreel/core/video/content-aware-fill/apply";
+import { drawOverlayLayerWithBlend, overlayBlendAlpha, clipHasWarp, applyWarpStabilizer, getSpeedEngine, type BlendMode } from "@openreel/core";
+import { samplePositionPath } from "@openreel/core/animation/spatial-path";
+import { displayLayoutWidth, normalizeSequencePar, withDisplaySpace } from "@openreel/core/video/sequence-par";
+import {
+  DEFAULT_CAPTION_FONT_SIZE,
+  captionFont,
+  drawCaption,
+  drawCaptionText,
+  fillCaptionBox,
+  layoutCaption,
+} from "@openreel/core/captions/caption-layout";
+import type * as THREE from "three";
 
 type GraphicClipUnion = ShapeClip | SVGClip | StickerClip;
 import { getEffectsBridge } from "../../../bridges/effects-bridge";
+import { isColorBypassed, withPreviewOverrides } from "./program-frame-control";
+import { inputTransformForClip } from "./clip-input-transform";
 import { getTransitionBridge } from "../../../bridges/transition-bridge";
 import type { ClipTransform } from "./types";
 import { DEFAULT_TRANSFORM } from "./types";
-import { ThreeJSLayerRenderer } from "./threejs-layer-renderer";
+import type { ThreeJSLayerRenderer } from "./threejs-layer-renderer";
 
 let lastEffectsLogTime = 0;
 let threeJSRenderer: ThreeJSLayerRenderer | null = null;
+let threeJSModule: Promise<typeof import("./threejs-layer-renderer")> | null = null;
+let threeJSGeneration = 0;
+let irisFallbackCanvas: OffscreenCanvas | null = null;
 const animationEngine = new AnimationEngine();
+
+let previewSequencePar = 1;
+
+/**
+ * Sequence pixel aspect ratio of the project the Program monitor is drawing. Overlays (titles, shapes, SVG,
+ * stickers, captions) are laid out in display space and squeezed into the stored-pixel canvas, exactly like the
+ * export compositor, while the monitor frame is shown at the display aspect, so a circle stays a circle.
+ */
+export const setPreviewSequencePar = (par: number | undefined | null): void => {
+  previewSequencePar = normalizeSequencePar(par);
+};
+
+export const getPreviewSequencePar = (): number => previewSequencePar;
+
+async function getThreeJSRenderer(
+  width: number,
+  height: number,
+): Promise<ThreeJSLayerRenderer | null> {
+  const generation = threeJSGeneration;
+  if (!threeJSRenderer) {
+    threeJSModule ??= import("./threejs-layer-renderer").catch((error: unknown) => {
+      threeJSModule = null;
+      throw error;
+    });
+    const { ThreeJSLayerRenderer } = await threeJSModule;
+    if (generation !== threeJSGeneration) return null;
+    if (!threeJSRenderer) {
+      threeJSRenderer = new ThreeJSLayerRenderer(width, height);
+      threeJSRenderer.setFontReadyCallback(() => imageLoadCallback?.());
+    }
+  }
+  if (threeJSRenderer.canvas.width !== width || threeJSRenderer.canvas.height !== height) {
+    threeJSRenderer.resize(width, height);
+  }
+  return threeJSRenderer;
+}
+
+export function disposePreview3DRenderer(): void {
+  threeJSGeneration += 1;
+  threeJSRenderer?.dispose();
+  threeJSRenderer = null;
+  // The same preview host owns the optional cold-start 2D surface.
+  irisFallbackCanvas = null;
+}
 
 interface EmphasisState {
   opacity: number;
@@ -477,7 +556,14 @@ export const getAnimatedTransform = (
   );
   const opacityKeyframes = keyframes.filter((kf) => kf.property === "opacity");
 
-  if (posXKeyframes.length > 0) {
+  const route = samplePositionPath(keyframes, clipLocalTime, (t, key) =>
+    animationEngine.applyKeyframeEasing(t, key),
+  );
+  if (route) {
+    result.position = { x: route.x, y: route.y };
+  }
+
+  if (!route && posXKeyframes.length > 0) {
     const { value } = animationEngine.getValueAtTime(
       posXKeyframes,
       clipLocalTime,
@@ -487,7 +573,7 @@ export const getAnimatedTransform = (
     }
   }
 
-  if (posYKeyframes.length > 0) {
+  if (!route && posYKeyframes.length > 0) {
     const { value } = animationEngine.getValueAtTime(
       posYKeyframes,
       clipLocalTime,
@@ -540,47 +626,44 @@ export const getAnimatedTransform = (
   return result;
 };
 
+type BlendedOverlay = { readonly blendMode?: BlendMode; readonly blendOpacity?: number };
+
+/**
+ * Draws an overlay with its own blend mode: the overlay is rendered alone with normal blending into a scratch canvas,
+ * then blended over what the preview already holds per pixel with the same reference the export compositor uses
+ * (so Linear Burn ... Dissolve match export; THREE can only approximate them). Normal mode draws straight into `ctx`.
+ */
+const drawBlendedOverlay = (
+  ctx: CanvasRenderingContext2D,
+  clip: BlendedOverlay,
+  draw: (target: CanvasRenderingContext2D) => void | Promise<void>,
+): void | Promise<void> => {
+  if (!clip.blendMode || clip.blendMode === "normal") return draw(ctx);
+  const width = ctx.canvas.width;
+  const height = ctx.canvas.height;
+  const scratch = document.createElement("canvas");
+  scratch.width = width;
+  scratch.height = height;
+  const target = scratch.getContext("2d");
+  if (!target) return draw(ctx);
+  const composite = (): void => drawOverlayLayerWithBlend(ctx, scratch, clip, width, height);
+  const drawn = draw(target);
+  if (drawn instanceof Promise) return drawn.then(composite);
+  composite();
+};
+
 export const renderTextClipToCanvas = (
   ctx: CanvasRenderingContext2D,
   textClip: TextClip,
-  canvasWidth: number,
+  storedWidth: number,
   canvasHeight: number,
   time: number,
-): void => {
+): void | Promise<void> => {
+  // Lay out in display space (stored width x PAR), then squeeze into the stored canvas.
+  const canvasWidth = displayLayoutWidth(storedWidth, previewSequencePar);
   const clipLocalTime = time - textClip.startTime;
-  const animatedState = textAnimationEngine.getAnimatedState(
-    textClip,
-    clipLocalTime,
-  );
-  let { opacity, transform } = animatedState;
-  const { style, visibleText } = animatedState;
-
-  if (opacity <= 0 || visibleText.length === 0) {
-    return;
-  }
-
-  if (
-    textClip.emphasisAnimation &&
-    textClip.emphasisAnimation.type !== "none"
-  ) {
-    const emphasisState = applyEmphasisAnimation(
-      textClip.emphasisAnimation,
-      clipLocalTime,
-    );
-    opacity = opacity * emphasisState.opacity;
-    transform = {
-      ...transform,
-      scale: {
-        x: transform.scale.x * emphasisState.scale * emphasisState.scaleX,
-        y: transform.scale.y * emphasisState.scale * emphasisState.scaleY,
-      },
-      position: {
-        x: transform.position.x + emphasisState.offsetX,
-        y: transform.position.y + emphasisState.offsetY,
-      },
-      rotation: transform.rotation + emphasisState.rotation,
-    };
-  }
+  const { opacity, transform, style, visibleText } = titleEngine.getAnimatedTextState(textClip, clipLocalTime);
+  if (opacity <= 0 || visibleText.length === 0) return;
 
   // 3D transforms, 3D extrusion, or blend modes require THREE.js
   // rendering since Canvas 2D can't support them. This ensures proper
@@ -589,24 +672,30 @@ export const renderTextClipToCanvas = (
   const has3DTransforms =
     transform.rotate3d &&
     (transform.rotate3d.x !== 0 || transform.rotate3d.y !== 0);
-  const hasBlendMode = textClip.blendMode && textClip.blendMode !== "normal";
   const has3DText = textClip.text3d?.enabled === true;
 
-  if (has3DTransforms || hasBlendMode || has3DText) {
-    // Lazy-initialize THREE.js renderer (reused for all 3D text rendering)
-    if (!threeJSRenderer) {
-      threeJSRenderer = new ThreeJSLayerRenderer(canvasWidth, canvasHeight);
-    }
+  return drawBlendedOverlay(ctx, textClip, (target) =>
+    renderTextClipLayer(target, textClip, storedWidth, canvasWidth, canvasHeight, clipLocalTime, {
+      opacity,
+      transform,
+      style,
+      visibleText,
+    }, Boolean(has3DTransforms || has3DText)),
+  );
+};
 
-    if (
-      threeJSRenderer.canvas.width !== canvasWidth ||
-      threeJSRenderer.canvas.height !== canvasHeight
-    ) {
-      threeJSRenderer.resize(canvasWidth, canvasHeight);
-    }
-
-    threeJSRenderer.clear();
-
+const renderTextClipLayer = (
+  ctx: CanvasRenderingContext2D,
+  textClip: TextClip,
+  storedWidth: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  clipLocalTime: number,
+  state: Pick<ReturnType<typeof titleEngine.getAnimatedTextState>, "opacity" | "transform" | "style" | "visibleText">,
+  needsThree: boolean,
+): void | Promise<void> => {
+  const { opacity, transform, style, visibleText } = state;
+  if (needsThree) {
     const animatedTextClip: TextClip = {
       ...textClip,
       text: visibleText,
@@ -617,17 +706,15 @@ export const renderTextClipToCanvas = (
       },
     };
 
-    const mesh = threeJSRenderer.renderTextClip(
-      animatedTextClip,
-      canvasWidth,
-      canvasHeight,
-    );
-    if (mesh) {
-      threeJSRenderer.getScene().add(mesh);
-      const threeCanvas = threeJSRenderer.render();
-      ctx.drawImage(threeCanvas, 0, 0);
-    }
-    return;
+    return getThreeJSRenderer(canvasWidth, canvasHeight).then((renderer) => {
+      if (!renderer || renderer !== threeJSRenderer) return;
+      renderer.clear();
+      const mesh = renderer.renderTextClip(animatedTextClip, canvasWidth, canvasHeight);
+      if (mesh) {
+        renderer.getScene().add(mesh);
+        ctx.drawImage(renderer.render(), 0, 0, storedWidth, canvasHeight);
+      }
+    });
   }
 
   // Use the same title renderer as export. Keeping one 2D text path is
@@ -640,7 +727,7 @@ export const renderTextClipToCanvas = (
     canvasHeight,
     clipLocalTime,
   );
-  ctx.drawImage(rendered.canvas, 0, 0, canvasWidth, canvasHeight);
+  ctx.drawImage(rendered.canvas, 0, 0, storedWidth, canvasHeight);
 };
 
 export const getActiveTextClips = (
@@ -672,46 +759,6 @@ export const setImageLoadCallback = (callback: (() => void) | null): void => {
   imageLoadCallback = callback;
 };
 
-const wrapSVGWithTransparentPadding = (
-  svgContent: string,
-  width: number,
-  height: number,
-  padding: number,
-  viewBox?: { minX: number; minY: number; width: number; height: number },
-): string => {
-  if (padding <= 0) {
-    return svgContent;
-  }
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(svgContent, "image/svg+xml");
-  const svgEl = doc.querySelector("svg");
-
-  if (!svgEl) {
-    return svgContent;
-  }
-
-  const vbMinX = viewBox?.minX ?? 0;
-  const vbMinY = viewBox?.minY ?? 0;
-  const vbWidth = viewBox?.width ?? width;
-  const vbHeight = viewBox?.height ?? height;
-
-  const padX = (padding / width) * vbWidth;
-  const padY = (padding / height) * vbHeight;
-
-  const paddedWidth = width + padding * 2;
-  const paddedHeight = height + padding * 2;
-
-  svgEl.setAttribute("width", String(paddedWidth));
-  svgEl.setAttribute("height", String(paddedHeight));
-  svgEl.setAttribute(
-    "viewBox",
-    `${vbMinX - padX} ${vbMinY - padY} ${vbWidth + padX * 2} ${vbHeight + padY * 2}`,
-  );
-  svgEl.setAttribute("overflow", "visible");
-
-  return new XMLSerializer().serializeToString(svgEl);
-};
 
 
 const renderStickerClip = (
@@ -736,7 +783,8 @@ const renderStickerClip = (
 
   ctx.translate(posX, posY);
   ctx.rotate((animatedTransform.rotation * Math.PI) / 180);
-  ctx.globalAlpha = animatedTransform.opacity;
+  // Blend opacity (0-100) like the export compositor; non-normal blend modes go through the three.js path instead.
+  ctx.globalAlpha = animatedTransform.opacity * overlayBlendAlpha(stickerClip);
 
   let img = stickerImageCache.get(imageUrl);
   if (!img) {
@@ -810,11 +858,13 @@ const renderSVGClip = (
 
   ctx.save();
 
-  const posX = Math.round(transform.position.x * canvasWidth);
-  const posY = Math.round(transform.position.y * canvasHeight);
+  // Sub-pixel exact (no pixel snapping): the export compositor draws at the exact position, so
+  // snapping here shifted thin strokes by up to half a pixel against the export.
+  const posX = transform.position.x * canvasWidth;
+  const posY = transform.position.y * canvasHeight;
 
   let animationScale = { x: transform.scale.x, y: transform.scale.y };
-  let animationOpacity = transform.opacity;
+  let animationOpacity = transform.opacity * overlayBlendAlpha(svgClip);
   let animationTranslateX = 0;
   let animationTranslateY = 0;
 
@@ -1093,8 +1143,8 @@ const renderSVGClip = (
   }
 
   ctx.translate(
-    posX + Math.round(animationTranslateX),
-    posY + Math.round(animationTranslateY),
+    posX + animationTranslateX,
+    posY + animationTranslateY,
   );
   ctx.rotate((transform.rotation * Math.PI) / 180);
   ctx.scale(animationScale.x, animationScale.y);
@@ -1102,36 +1152,16 @@ const renderSVGClip = (
 
   const svgWidth = viewBox?.width || 200;
   const svgHeight = viewBox?.height || 200;
-  const svgAspect = svgWidth / svgHeight;
-  const maxScale = Math.max(
-    Math.abs(animationScale.x),
-    Math.abs(animationScale.y),
-    1,
-  );
-  const scaleBucket = Math.ceil(maxScale * 2) / 2;
-
-  let renderWidth: number;
-  let renderHeight: number;
-  if (svgAspect > 1) {
-    renderWidth = Math.ceil(canvasWidth * scaleBucket);
-    renderHeight = Math.ceil(renderWidth / svgAspect);
-  } else {
-    renderHeight = Math.ceil(canvasHeight * scaleBucket);
-    renderWidth = Math.ceil(renderHeight * svgAspect);
-  }
-
-  const svgPad = 16;
-  const paddedWidth = renderWidth + svgPad * 2;
-  const paddedHeight = renderHeight + svgPad * 2;
+  // One plan shared with the export compositor (graphics-engine): same raster scale, same margin.
+  const plan = planSvgRaster(viewBox, canvasWidth, canvasHeight, animationScale.x, animationScale.y);
+  const { renderWidth, renderHeight, paddedWidth, paddedHeight } = plan;
   const cacheKey = `${svgClip.id}_${renderWidth}x${renderHeight}`;
   let img = svgImageCache.get(cacheKey);
 
   if (!img) {
-    const scaledContent = wrapSVGWithTransparentPadding(
+    const scaledContent = padSvgForRaster(
       svgContent,
-      renderWidth,
-      renderHeight,
-      svgPad,
+      plan,
       viewBox ? { minX: viewBox.minX, minY: viewBox.minY, width: svgWidth, height: svgHeight } : undefined,
     );
 
@@ -1153,9 +1183,9 @@ const renderSVGClip = (
   }
 
   if (img.complete && img.naturalWidth > 0) {
-    const drawWidth = renderWidth / scaleBucket;
-    const drawHeight = renderHeight / scaleBucket;
-    const padDraw = svgPad / scaleBucket;
+    const { drawWidth, drawHeight, padDraw } = plan;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     const needsTempCanvas =
       (colorStyle && colorStyle.colorMode && colorStyle.colorMode !== "none") ||
@@ -1206,7 +1236,7 @@ const renderSVGClip = (
           tempCtx.lineWidth = Math.max(renderWidth, renderHeight);
           tempCtx.setLineDash([dashLength]);
           tempCtx.lineDashOffset = offset;
-          tempCtx.strokeRect(svgPad, svgPad, renderWidth, renderHeight);
+          tempCtx.strokeRect(SVG_RASTER_PAD, SVG_RASTER_PAD, renderWidth, renderHeight);
           tempCtx.setLineDash([]);
         }
 
@@ -1252,7 +1282,8 @@ const renderShapeOnly = (
   ctx.translate(posX, posY);
   ctx.rotate((transform.rotation * Math.PI) / 180);
   ctx.scale(transform.scale.x, transform.scale.y);
-  ctx.globalAlpha = transform.opacity;
+  const alpha = transform.opacity * overlayBlendAlpha(shapeClip);
+  ctx.globalAlpha = alpha;
 
   if (style.shadow?.blur && style.shadow.blur > 0) {
     ctx.shadowColor = style.shadow.color || "#000000";
@@ -1264,6 +1295,13 @@ const renderShapeOnly = (
   const baseSize = Math.min(canvasWidth, canvasHeight);
   const shapeSize = baseSize * 0.15;
   const halfSize = shapeSize / 2;
+  // An authored extent (editing-template overlays) sizes the box in 1080-line units; the anchor sits on the position.
+  const box =
+    shapeClip.extent && (shapeType === "rectangle" || shapeType === "circle" || shapeType === "ellipse" || shapeType === "line")
+      ? { w: (shapeClip.extent.width * baseSize) / 1080, h: (shapeClip.extent.height * baseSize) / 1080 }
+      : null;
+  const boxX = box ? (0.5 - (transform.anchor?.x ?? 0.5)) * box.w : 0;
+  const boxY = box ? (0.5 - (transform.anchor?.y ?? 0.5)) * box.h : 0;
 
   const strokeScale = baseSize / 1080;
   ctx.fillStyle = style.fill?.color || "#3b82f6";
@@ -1279,14 +1317,11 @@ const renderShapeOnly = (
   switch (shapeType) {
     case "rectangle": {
       const radius = style.cornerRadius || 0;
-      if (radius > 0) {
-        ctx.roundRect(
-          -halfSize,
-          -halfSize,
-          shapeSize,
-          shapeSize,
-          Math.min(radius, halfSize),
-        );
+      if (box) {
+        if (radius > 0) ctx.roundRect(boxX - box.w / 2, boxY - box.h / 2, box.w, box.h, Math.min(radius, box.w / 2, box.h / 2));
+        else ctx.rect(boxX - box.w / 2, boxY - box.h / 2, box.w, box.h);
+      } else if (radius > 0) {
+        ctx.roundRect(-halfSize, -halfSize, shapeSize, shapeSize, Math.min(radius, halfSize));
       } else {
         ctx.rect(-halfSize, -halfSize, shapeSize, shapeSize);
       }
@@ -1294,7 +1329,8 @@ const renderShapeOnly = (
     }
     case "circle":
     case "ellipse": {
-      ctx.ellipse(0, 0, halfSize, halfSize, 0, 0, Math.PI * 2);
+      if (box) ctx.ellipse(boxX, boxY, box.w / 2, box.h / 2, 0, 0, Math.PI * 2);
+      else ctx.ellipse(0, 0, halfSize, halfSize, 0, 0, Math.PI * 2);
       break;
     }
     case "triangle": {
@@ -1329,8 +1365,17 @@ const renderShapeOnly = (
       break;
     }
     case "line": {
-      ctx.moveTo(-halfSize, 0);
-      ctx.lineTo(halfSize, 0);
+      if (box) {
+        ctx.moveTo(boxX - box.w / 2, boxY);
+        ctx.lineTo(boxX + box.w / 2, boxY);
+      } else {
+        ctx.moveTo(-halfSize, 0);
+        ctx.lineTo(halfSize, 0);
+      }
+      break;
+    }
+    case "path": {
+      drawShapePathCentered(ctx, shapeClip, shapeSize);
       break;
     }
     default: {
@@ -1338,11 +1383,11 @@ const renderShapeOnly = (
     }
   }
 
-  ctx.globalAlpha = transform.opacity * (style.fill?.opacity ?? 1);
+  ctx.globalAlpha = alpha * (style.fill?.opacity ?? 1);
   ctx.fill();
 
   if (style.stroke?.width && style.stroke.width > 0) {
-    ctx.globalAlpha = transform.opacity * (style.stroke?.opacity ?? 1);
+    ctx.globalAlpha = alpha * (style.stroke?.opacity ?? 1);
     ctx.stroke();
   }
 
@@ -1352,10 +1397,12 @@ const renderShapeOnly = (
 export const renderShapeClipToCanvas = (
   ctx: CanvasRenderingContext2D,
   clip: GraphicClipUnion,
-  canvasWidth: number,
+  storedWidth: number,
   canvasHeight: number,
   time: number,
-): void => {
+): void | Promise<void> => {
+  // Lay out in display space (stored width x PAR), then squeeze into the stored canvas.
+  const canvasWidth = displayLayoutWidth(storedWidth, previewSequencePar);
   const clipLocalTime = time - clip.startTime;
 
   let baseTransform = clip.transform;
@@ -1394,87 +1441,89 @@ export const renderShapeClipToCanvas = (
     transformedClip.transform.rotate3d &&
     (transformedClip.transform.rotate3d.x !== 0 ||
       transformedClip.transform.rotate3d.y !== 0);
-  const hasBlendMode =
-    transformedClip.blendMode && transformedClip.blendMode !== "normal";
   // Mesh-primitive shapes are inherently 3D, so always route them
   // through the THREE pipeline, even without an explicit rotation.
   const isShape3D =
     transformedClip.type === "shape" &&
     (transformedClip as ShapeClip).shapeType.startsWith("mesh-");
 
-  if (has3DTransforms || hasBlendMode || isShape3D) {
-    if (!threeJSRenderer) {
-      threeJSRenderer = new ThreeJSLayerRenderer(canvasWidth, canvasHeight);
-    }
+  return drawBlendedOverlay(ctx, transformedClip, (target) =>
+    renderGraphicClipLayer(target, transformedClip, storedWidth, canvasWidth, canvasHeight, time, Boolean(has3DTransforms || isShape3D)),
+  );
+};
 
-    if (
-      threeJSRenderer.canvas.width !== canvasWidth ||
-      threeJSRenderer.canvas.height !== canvasHeight
-    ) {
-      threeJSRenderer.resize(canvasWidth, canvasHeight);
-    }
+const renderGraphicClipLayer = (
+  ctx: CanvasRenderingContext2D,
+  transformedClip: GraphicClipUnion,
+  storedWidth: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  time: number,
+  needsThree: boolean,
+): void | Promise<void> => {
+  if (needsThree) {
+    return getThreeJSRenderer(canvasWidth, canvasHeight).then((renderer) => {
+      if (!renderer || renderer !== threeJSRenderer) return;
+      renderer.clear();
+      let mesh: THREE.Mesh | THREE.Group | null = null;
+      if (transformedClip.type === "svg") {
+        mesh = renderer.renderSVGClip(
+          transformedClip as SVGClip,
+          canvasWidth,
+          canvasHeight,
+        );
+      } else if (
+        transformedClip.type === "sticker" ||
+        transformedClip.type === "emoji"
+      ) {
+        mesh = renderer.renderStickerClip(
+          transformedClip as StickerClip,
+          canvasWidth,
+          canvasHeight,
+        );
+      } else {
+        mesh = renderer.renderShapeClip(
+          transformedClip as ShapeClip,
+          canvasWidth,
+          canvasHeight,
+        );
+      }
+      if (mesh) {
+        renderer.getScene().add(mesh);
+        ctx.drawImage(renderer.render(), 0, 0, storedWidth, canvasHeight);
+      }
+    });
+  }
 
-    threeJSRenderer.clear();
-
-    let mesh: THREE.Mesh | THREE.Group | null = null;
+  withDisplaySpace(ctx, storedWidth, previewSequencePar, () => {
     if (transformedClip.type === "svg") {
-      mesh = threeJSRenderer.renderSVGClip(
+      renderSVGClip(
+        ctx,
         transformedClip as SVGClip,
         canvasWidth,
         canvasHeight,
+        time,
       );
     } else if (
       transformedClip.type === "sticker" ||
       transformedClip.type === "emoji"
     ) {
-      mesh = threeJSRenderer.renderStickerClip(
+      renderStickerClip(
+        ctx,
         transformedClip as StickerClip,
         canvasWidth,
         canvasHeight,
+        time,
       );
     } else {
-      mesh = threeJSRenderer.renderShapeClip(
+      renderShapeOnly(
+        ctx,
         transformedClip as ShapeClip,
         canvasWidth,
         canvasHeight,
       );
     }
-
-    if (mesh) {
-      threeJSRenderer.getScene().add(mesh);
-      const threeCanvas = threeJSRenderer.render();
-      ctx.drawImage(threeCanvas, 0, 0);
-    }
-    return;
-  }
-
-  if (transformedClip.type === "svg") {
-    renderSVGClip(
-      ctx,
-      transformedClip as SVGClip,
-      canvasWidth,
-      canvasHeight,
-      time,
-    );
-  } else if (
-    transformedClip.type === "sticker" ||
-    transformedClip.type === "emoji"
-  ) {
-    renderStickerClip(
-      ctx,
-      transformedClip as StickerClip,
-      canvasWidth,
-      canvasHeight,
-      time,
-    );
-  } else {
-    renderShapeOnly(
-      ctx,
-      transformedClip as ShapeClip,
-      canvasWidth,
-      canvasHeight,
-    );
-  }
+  });
 };
 
 export const getActiveSubtitles = (
@@ -1487,6 +1536,18 @@ export const getActiveSubtitles = (
 };
 
 export const renderSubtitleToCanvas = (
+  ctx: CanvasRenderingContext2D,
+  subtitle: Subtitle,
+  storedWidth: number,
+  canvasHeight: number,
+  currentTime?: number,
+): void => {
+  withDisplaySpace(ctx, storedWidth, previewSequencePar, (canvasWidth) => {
+    renderSubtitleInDisplaySpace(ctx, subtitle, canvasWidth, canvasHeight, currentTime);
+  });
+};
+
+const renderSubtitleInDisplaySpace = (
   ctx: CanvasRenderingContext2D,
   subtitle: Subtitle,
   canvasWidth: number,
@@ -1513,55 +1574,8 @@ const renderStaticSubtitle = (
   canvasWidth: number,
   canvasHeight: number,
 ): void => {
-  const { text, style } = subtitle;
-
-  ctx.save();
-
-  const fontSize = style?.fontSize || 24;
-  const fontFamily = style?.fontFamily || "Inter";
-  const color = style?.color || "#ffffff";
-  const backgroundColor = style?.backgroundColor || "rgba(0, 0, 0, 0.7)";
-  const position = style?.position || "bottom";
-
-  ctx.font = `bold ${fontSize}px "${fontFamily}"`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-
-  const lines = text.split("\n");
-  const lineHeight = fontSize * 1.3;
-  const totalHeight = lines.length * lineHeight;
-
-  let baseY: number;
-  if (position === "top") {
-    baseY = fontSize * 2;
-  } else if (position === "center") {
-    baseY = canvasHeight / 2 - totalHeight / 2;
-  } else {
-    baseY = canvasHeight - fontSize * 2 - totalHeight;
-  }
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (line.length === 0) continue;
-
-    const y = baseY + i * lineHeight + lineHeight / 2;
-    const metrics = ctx.measureText(line);
-    const bgWidth = metrics.width + 20;
-    const bgHeight = lineHeight;
-
-    ctx.fillStyle = backgroundColor;
-    ctx.fillRect(
-      canvasWidth / 2 - bgWidth / 2,
-      y - bgHeight / 2,
-      bgWidth,
-      bgHeight,
-    );
-
-    ctx.fillStyle = color;
-    ctx.fillText(line, canvasWidth / 2, y);
-  }
-
-  ctx.restore();
+  // Same drawing path as the export renderer.
+  drawCaption(ctx, subtitle, canvasWidth, canvasHeight);
 };
 
 const renderAnimatedSubtitle = (
@@ -1579,67 +1593,51 @@ const renderAnimatedSubtitle = (
 
   ctx.save();
 
-  const style = subtitle.style;
-  const fontSize = style?.fontSize || 24;
-  const fontFamily = style?.fontFamily || "Inter";
-  const baseColor = style?.color || "#ffffff";
-  const backgroundColor = style?.backgroundColor || "rgba(0, 0, 0, 0.7)";
-  const position = style?.position || "bottom";
+  const style: Partial<SubtitleStyle> = subtitle.style ?? {};
+  const fontSize = style.fontSize || DEFAULT_CAPTION_FONT_SIZE;
+  const fontFamily = style.fontFamily || "Inter";
+  const baseColor = style.color || "#ffffff";
 
-  ctx.font = `bold ${fontSize}px "${fontFamily}"`;
+  ctx.font = captionFont(fontSize, fontFamily);
   ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
 
-  const lineHeight = fontSize * 1.3;
-
-  let baseY: number;
-  if (position === "top") {
-    baseY = fontSize * 2 + lineHeight / 2;
-  } else if (position === "center") {
-    baseY = canvasHeight / 2;
-  } else {
-    baseY = canvasHeight - fontSize * 2 - lineHeight / 2;
-  }
-
-  const totalText = frame.segments.map((s) => s.text).join(" ");
-  const totalWidth = ctx.measureText(totalText).width;
-  const bgWidth = totalWidth + 30;
-  const bgHeight = lineHeight + 10;
-
-  ctx.fillStyle = backgroundColor;
-  ctx.fillRect(
-    canvasWidth / 2 - bgWidth / 2,
-    baseY - bgHeight / 2,
-    bgWidth,
-    bgHeight,
+  // Same layout as the export renderer (placement, wrapping, safe margin, cue
+  // settings); only the per-word animation is drawn here.
+  const layout = layoutCaption(
+    subtitle,
+    canvasWidth,
+    canvasHeight,
+    (t) => ctx.measureText(t).width,
+    frame.segments.map((s) => s.text).join(" "),
   );
+  layout.boxes.forEach((box) => fillCaptionBox(ctx, box, style));
 
-  let xOffset = canvasWidth / 2 - totalWidth / 2;
+  let segmentIndex = 0;
+  for (const line of layout.lines) {
+    let xOffset = line.x;
+    const wordCount = line.text.split(" ").length;
+    const lineSegments = frame.segments.slice(segmentIndex, segmentIndex + wordCount);
+    segmentIndex += wordCount;
+    for (const segment of lineSegments) {
+      const segmentWidth = ctx.measureText(segment.text + " ").width;
 
-  for (const segment of frame.segments) {
-    const segmentWidth = ctx.measureText(segment.text + " ").width;
+      ctx.save();
+      ctx.globalAlpha = segment.opacity;
 
-    ctx.save();
-    ctx.globalAlpha = segment.opacity;
+      const centerX = xOffset + ctx.measureText(segment.text).width / 2;
+      const centerY = line.y + segment.offsetY;
 
-    const centerX = xOffset + ctx.measureText(segment.text).width / 2;
-    const centerY = baseY + segment.offsetY;
+      ctx.translate(centerX, centerY);
+      ctx.scale(segment.scale, segment.scale);
+      ctx.translate(-centerX, -centerY);
 
-    ctx.translate(centerX, centerY);
-    ctx.scale(segment.scale, segment.scale);
-    ctx.translate(-centerX, -centerY);
+      const segmentColor = getSegmentColor(segment, baseColor, style.highlightColor);
+      drawCaptionText(ctx, segment.text, xOffset, centerY, segmentColor, style);
 
-    const segmentColor = getSegmentColor(
-      segment,
-      baseColor,
-      style?.highlightColor,
-    );
-    ctx.fillStyle = segmentColor;
-    ctx.textAlign = "left";
-    ctx.fillText(segment.text, xOffset, baseY + segment.offsetY);
-
-    ctx.restore();
-
-    xOffset += segmentWidth;
+      ctx.restore();
+      xOffset += segmentWidth;
+    }
   }
 
   ctx.restore();
@@ -1696,16 +1694,76 @@ export const drawFrameWithTransform = (
     },
   };
 
+  // A non-square sequence pixel: lay out in display space, then squeeze back to stored pixels (as the export compositor does).
+  const layoutWidth = displayLayoutWidth(canvasWidth, previewSequencePar);
+  const sequencePar = layoutWidth / canvasWidth;
+
+  if (filter && sequencePar !== 1) {
+    // ctx.filter radii are device pixels and ignore the transform, so a blur set under the 1/PAR squeeze runs on stored
+    // pixels and is anisotropic once displayed. Draw (and filter) into a display-space layer, then squeeze it, which is
+    // what export does (effects run on the display-space frame, then layout squeezes).
+    const layer = createDisplayLayer(layoutWidth, canvasHeight);
+    if (layer) {
+      drawLaidOutFrame(layer.ctx, frame, t, canvasWidth, canvasHeight, layoutWidth, 1, filter);
+      ctx.save();
+      ctx.globalAlpha = t.opacity ?? 1;
+      ctx.drawImage(layer.canvas, 0, 0, canvasWidth, canvasHeight);
+      ctx.restore();
+      return;
+    }
+  }
+
   ctx.save();
   ctx.globalAlpha = t.opacity ?? 1;
+  drawLaidOutFrame(ctx, frame, t, canvasWidth, canvasHeight, layoutWidth, sequencePar, filter);
+  ctx.restore();
+};
+
+const createDisplayLayer = (
+  width: number,
+  height: number,
+): { canvas: OffscreenCanvas | HTMLCanvasElement; ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D } | null => {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  try {
+    if (typeof OffscreenCanvas !== "undefined") {
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext("2d");
+      return ctx ? { canvas, ctx } : null;
+    }
+    if (typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      return ctx ? { canvas, ctx } : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+};
+
+/** Draws `frame` laid out in a `layoutWidth` x `canvasHeight` space; `sequencePar` > 0 squeezes that space by 1/par into `ctx`. */
+const drawLaidOutFrame = (
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  frame: ImageBitmap | OffscreenCanvas | HTMLCanvasElement | HTMLVideoElement,
+  t: ClipTransform,
+  canvasWidth: number,
+  canvasHeight: number,
+  layoutWidth: number,
+  sequencePar: number,
+  filter?: string,
+): void => {
+  ctx.save();
   if (filter) {
     ctx.filter = filter;
   }
-
-  const centerX = canvasWidth / 2;
+  if (sequencePar !== 1) ctx.scale(1 / sequencePar, 1);
+  const centerX = layoutWidth / 2;
   const centerY = canvasHeight / 2;
 
-  ctx.translate(centerX + t.position.x, centerY + t.position.y);
+  ctx.translate(centerX + t.position.x * sequencePar, centerY + t.position.y);
   ctx.rotate((t.rotation * Math.PI) / 180);
   ctx.scale(t.scale.x, t.scale.y);
 
@@ -1719,38 +1777,17 @@ export const drawFrameWithTransform = (
     sourceHeight = "height" in frame ? frame.height : canvasHeight;
   }
 
-  const sourceAspect = sourceWidth / sourceHeight;
-  const canvasAspect = canvasWidth / canvasHeight;
-  // Treat a missing or "none" fit as "contain" so clips preserve their
-  // aspect ratio (letterboxed) instead of being drawn at raw native pixels.
-  // Keeps the playing render consistent with the paused/scrub render, which
-  // always letterboxes.
-  const fitMode =
-    !t.fitMode || t.fitMode === "none" ? "contain" : t.fitMode;
-
-  let drawWidth: number;
-  let drawHeight: number;
-
-  if (fitMode === "stretch") {
-    drawWidth = canvasWidth;
-    drawHeight = canvasHeight;
-  } else if (fitMode === "cover") {
-    if (sourceAspect > canvasAspect) {
-      drawHeight = canvasHeight;
-      drawWidth = canvasHeight * sourceAspect;
-    } else {
-      drawWidth = canvasWidth;
-      drawHeight = canvasWidth / sourceAspect;
-    }
-  } else {
-    if (sourceAspect > canvasAspect) {
-      drawWidth = canvasWidth;
-      drawHeight = canvasWidth / sourceAspect;
-    } else {
-      drawHeight = canvasHeight;
-      drawWidth = canvasHeight * sourceAspect;
-    }
-  }
+  const crop = t.crop;
+  const visibleSourceWidth = crop ? crop.width * sourceWidth : sourceWidth;
+  const visibleSourceHeight = crop ? crop.height * sourceHeight : sourceHeight;
+  const { width: drawWidth, height: drawHeight } =
+    resolveCanvasFitDimensions(
+      t.fitMode,
+      visibleSourceWidth,
+      visibleSourceHeight,
+      layoutWidth,
+      canvasHeight,
+    );
 
   const drawX = -drawWidth * t.anchor.x;
   const drawY = -drawHeight * t.anchor.y;
@@ -1763,37 +1800,20 @@ export const drawFrameWithTransform = (
     ctx.clip();
   }
 
-  if (t.crop) {
-    const sx = t.crop.x * sourceWidth;
-    const sy = t.crop.y * sourceHeight;
-    const sWidth = t.crop.width * sourceWidth;
-    const sHeight = t.crop.height * sourceHeight;
-
-    const croppedAspect = sWidth / sHeight;
-    let cropDrawWidth: number;
-    let cropDrawHeight: number;
-
-    if (croppedAspect > canvasAspect) {
-      cropDrawWidth = canvasWidth;
-      cropDrawHeight = canvasWidth / croppedAspect;
-    } else {
-      cropDrawHeight = canvasHeight;
-      cropDrawWidth = canvasHeight * croppedAspect;
-    }
-
-    const cropDrawX = -cropDrawWidth * t.anchor.x;
-    const cropDrawY = -cropDrawHeight * t.anchor.y;
+  if (crop) {
+    const sx = crop.x * sourceWidth;
+    const sy = crop.y * sourceHeight;
 
     ctx.drawImage(
       frame,
       sx,
       sy,
-      sWidth,
-      sHeight,
-      cropDrawX,
-      cropDrawY,
-      cropDrawWidth,
-      cropDrawHeight,
+      visibleSourceWidth,
+      visibleSourceHeight,
+      drawX,
+      drawY,
+      drawWidth,
+      drawHeight,
     );
   } else {
     ctx.drawImage(frame, drawX, drawY, drawWidth, drawHeight);
@@ -1802,12 +1822,120 @@ export const drawFrameWithTransform = (
   ctx.restore();
 };
 
+export interface PreviewEffectFrame {
+  clip: VideoEffectSource & { startTime: number } & Partial<Pick<import("@openreel/core").Clip, "objectRemoval" | "speed" | "reversed" | "speedKeyframes" | "freezeFrames">>;
+  time: number;
+}
+
+/**
+ * Source colour management first (it is colour interpretation, not a grade, so
+ * the ungraded comparison keeps it), then effects and grading. Plain SDR
+ * footage has no transform and takes the original path untouched.
+ */
+/** True when a mask on the clip limits its effects instead of cutting the picture (Mask > Apply to: Effects). */
+export const clipHasEffectMasks = (clipId: string): boolean =>
+  (useProjectStore.getState().project.masks ?? []).some((mask) => mask.clipId === clipId && mask.appliesTo === "effects");
+
+// The picture a processed frame was made from, kept for effect masks: they show it where the matte is clear.
+const effectMaskBases = new WeakMap<object, ImageBitmap>();
+export const effectMaskBaseFor = (processed: object): ImageBitmap | undefined => effectMaskBases.get(processed);
+
 export const applyEffectsToFrame = async (
   clipId: string,
   frame: ImageBitmap,
+  effectFrame?: PreviewEffectFrame,
 ): Promise<ImageBitmap> => {
+  // Remove Object first, on the raw footage (the analysis ran on the same raw frames, and the export does the same).
+  const removalClip = effectFrame?.clip;
+  if (effectFrame && removalClip && clipHasObjectRemoval(removalClip)) {
+    let removed = frame;
+    try {
+      removed = await applyObjectRemovalToBitmap(removalClip, frame, effectFrame.time);
+    } catch {
+      removed = frame;
+    }
+    if (removed !== frame) {
+      const processed = await applyEffectsToFrameWarped(clipId, removed, effectFrame);
+      if (processed !== removed) removed.close();
+      return processed;
+    }
+  }
+  return applyEffectsToFrameWarped(clipId, frame, effectFrame);
+};
+
+const applyEffectsToFrameWarped = async (
+  clipId: string,
+  frame: ImageBitmap,
+  effectFrame?: PreviewEffectFrame,
+): Promise<ImageBitmap> => {
+  // Warp Stabilizer first: it moves the raw picture, then effects and grading see the stabilized frame.
+  const clip = effectFrame?.clip;
+  if (effectFrame && clip && clipHasWarp(clip)) {
+    const sourceTime = (clip.inPoint ?? 0) + getSpeedEngine().getSourceTimeAtPlaybackTime(clip.id, effectFrame.time - clip.startTime);
+    let stabilized = frame;
+    try {
+      stabilized = await applyWarpStabilizer(frame, clip, sourceTime);
+    } catch {
+      stabilized = frame;
+    }
+    if (stabilized === frame) return applyEffectsToFrameMasked(clipId, frame, effectFrame);
+    const processed = await applyEffectsToFrameMasked(clipId, stabilized, effectFrame);
+    if (processed !== stabilized) stabilized.close();
+    return processed;
+  }
+  return applyEffectsToFrameMasked(clipId, frame, effectFrame);
+};
+
+// Effect masks keep the unprocessed (already stabilized) picture beside the processed one.
+const applyEffectsToFrameMasked = async (
+  clipId: string,
+  frame: ImageBitmap,
+  effectFrame?: PreviewEffectFrame,
+): Promise<ImageBitmap> => {
+  const processed = await applyEffectsToFrameWithInput(clipId, frame, effectFrame);
+  if (processed !== frame && clipHasEffectMasks(clipId)) {
+    try {
+      effectMaskBases.set(processed, await createImageBitmap(frame));
+    } catch {
+      // Without the base the clip simply shows its effects everywhere.
+    }
+  }
+  return processed;
+};
+
+const applyEffectsToFrameWithInput = async (
+  clipId: string,
+  frame: ImageBitmap,
+  effectFrame?: PreviewEffectFrame,
+): Promise<ImageBitmap> => {
+  const transform = inputTransformForClip(clipId);
+  if (!transform) return applyEffectsToFrameGraded(clipId, frame, effectFrame);
+  let interpreted: ImageBitmap;
   try {
-    let processedFrame = frame;
+    interpreted = await applyInputTransformToBitmap(frame, transform);
+  } catch {
+    return applyEffectsToFrameGraded(clipId, frame, effectFrame);
+  }
+  const graded = await applyEffectsToFrameGraded(clipId, interpreted, effectFrame);
+  if (graded !== interpreted) interpreted.close();
+  return graded;
+};
+
+const applyEffectsToFrameGraded = async (
+  clipId: string,
+  frame: ImageBitmap,
+  effectFrame?: PreviewEffectFrame,
+): Promise<ImageBitmap> => {
+  // The ungraded comparison reference renders the picture without effects or grading.
+  if (isColorBypassed()) return frame;
+  let processedFrame = frame;
+  const adopt = (next: ImageBitmap | null | undefined) => {
+    if (!next || next === processedFrame || next === frame) return;
+    if (next.width <= 0 || next.height <= 0) { next.close(); return; }
+    if (processedFrame !== frame) processedFrame.close();
+    processedFrame = next;
+  };
+  try {
 
     const bgEngine = getBackgroundRemovalEngine();
     if (bgEngine && bgEngine.isInitialized()) {
@@ -1820,20 +1948,33 @@ export const applyEffectsToFrame = async (
             processedFrame.width,
             processedFrame.height,
           );
-          if (bgResult && bgResult.width > 0 && bgResult.height > 0) {
-            processedFrame = bgResult;
-          }
+          adopt(bgResult);
         } catch {}
       }
     }
 
     const effectsBridge = getEffectsBridge();
+    const animated = effectFrame && hasAnimatedVideoEffects(effectFrame.clip)
+      ? getAnimatedVideoEffects(effectFrame.clip, effectFrame.time - effectFrame.clip.startTime, currentBurnInSource())
+      : null;
     const isInit = effectsBridge.isInitialized();
     if (!isInit) {
+      const irisEffects = animated?.filter(effect => effect.type === "mask" && isIrisShape(effect.params.irisShape)) ?? [];
+      if (irisEffects.length) {
+        const { width, height } = processedFrame;
+        if (!irisFallbackCanvas || irisFallbackCanvas.width !== width || irisFallbackCanvas.height !== height) irisFallbackCanvas = new OffscreenCanvas(width, height);
+        const maskCtx = irisFallbackCanvas.getContext("2d");
+        if (maskCtx) {
+          maskCtx.clearRect(0, 0, width, height);
+          maskCtx.drawImage(processedFrame, 0, 0);
+          for (const effect of irisEffects) applyIrisMaskToContext(maskCtx, effect.params, width, height);
+          adopt(await createImageBitmap(irisFallbackCanvas));
+        }
+      }
       return processedFrame;
     }
-
-    const effects = effectsBridge.getEffects(clipId);
+    irisFallbackCanvas = null;
+    const effects = animated ?? effectsBridge.getEffects(clipId);
     const colorGrading = effectsBridge.getColorGrading(clipId);
 
     const now = Date.now();
@@ -1841,44 +1982,52 @@ export const applyEffectsToFrame = async (
       lastEffectsLogTime = now;
     }
 
-    const enabledEffects = effects.filter((e) => e.enabled);
-    if (enabledEffects.length > 0) {
+    const enabledEffects = effects
+      .map((effect) => withPreviewOverrides(effectsBridge, effect))
+      .filter(isRenderableVideoEffect);
+    const sampledGrading = effectFrame && hasAnimatedColorGrading(effectFrame.clip)
+      ? getAnimatedColorGrading({ keyframes: effectFrame.clip.keyframes, colorGrading }, effectFrame.time - effectFrame.clip.startTime)
+      : undefined;
+    const sampled = sampledGrading
+      ? { tone: sampledGrading.tone, vignette: sampledGrading.vignette, temperature: sampledGrading.temperature, tint: sampledGrading.tint, hueCurves: sampledGrading.hueCurves }
+      : undefined;
+
+    // The whole stack on the WebGPU grade chain when every stage has a WGSL port: one upload, no bitmap per stage.
+    if (enabledEffects.length > 0 || Object.keys(colorGrading).length > 0 || sampled) {
       try {
-        const effectsResult = await effectsBridge.processEffects(
-          clipId,
-          processedFrame,
-        );
-        if (
-          effectsResult.image &&
-          effectsResult.image.width > 0 &&
-          effectsResult.image.height > 0
-        ) {
-          processedFrame = effectsResult.image;
+        const onGpu = await effectsBridge.processClipChainGpu(clipId, processedFrame, animated, sampled);
+        if (onGpu) {
+          adopt(onGpu);
+          return processedFrame;
         }
       } catch {}
     }
 
-    if (
-      Object.keys(colorGrading).length > 0 &&
-      !isNeutralColorGrading(colorGrading)
-    ) {
+    if (enabledEffects.length > 0) {
       try {
-        const colorGradingResult = await effectsBridge.processColorGrading(
-          clipId,
-          processedFrame,
-        );
-        if (
-          colorGradingResult.image &&
-          colorGradingResult.image.width > 0 &&
-          colorGradingResult.image.height > 0
-        ) {
-          processedFrame = colorGradingResult.image;
-        }
+        const effectsResult = animated
+          ? { image: await effectsBridge.processEffectList(processedFrame, animated) }
+          : await effectsBridge.processEffects(clipId, processedFrame);
+        adopt(effectsResult.image);
+      } catch {}
+    }
+
+    if (
+      Object.keys(colorGrading).length > 0 || sampled
+    ) {
+      const effective = { ...colorGrading, ...sampled };
+      if (isNeutralColorGrading(effective)) return processedFrame;
+      try {
+        const colorGradingResult = sampled
+          ? await effectsBridge.processColorGrading(clipId, processedFrame, sampled)
+          : await effectsBridge.processColorGrading(clipId, processedFrame);
+        adopt(colorGradingResult.image);
       } catch {}
     }
 
     return processedFrame;
   } catch {
+    if (processedFrame !== frame) processedFrame.close();
     return frame;
   }
 };
@@ -1886,7 +2035,19 @@ export const applyEffectsToFrame = async (
 export const applyEffectsToFrameCanvas = async (
   clipId: string,
   frame: ImageBitmap,
+  effectFrame?: PreviewEffectFrame,
 ): Promise<OffscreenCanvas | null> => {
+  // Sampled stacks use the bitmap path; the cached canvas bridge holds static parameters.
+  if (effectFrame && hasAnimatedVideoEffects(effectFrame.clip)) return null;
+  // A stabilized clip's frame is drawn into a new bitmap first.
+  if (effectFrame && clipHasWarp(effectFrame.clip)) return null;
+  // Remove Object rewrites the frame's pixels first, which only the bitmap path does.
+  if (effectFrame && clipHasObjectRemoval(effectFrame.clip)) return null;
+  // Effect masks need the unprocessed picture next to the processed one, which only the bitmap path records.
+  if (clipHasEffectMasks(clipId)) return null;
+  // Footage that needs an input transform takes the bitmap path, which applies it first.
+  if (inputTransformForClip(clipId)) return null;
+  if (isColorBypassed()) return null;
   const bgEngine = getBackgroundRemovalEngine();
   if (
     bgEngine &&
@@ -1954,13 +2115,15 @@ export const applyEffectsToFrameCanvas = async (
   }
 };
 
-export interface TransitionRenderInfo {
+interface TransitionRenderInfo {
   clipA: {
     id: string;
     startTime: number;
     duration: number;
     mediaId: string;
     inPoint?: number;
+    effects?: Effect[];
+    keyframes?: Keyframe[];
   };
   clipB: {
     id: string;
@@ -1968,6 +2131,8 @@ export interface TransitionRenderInfo {
     duration: number;
     mediaId: string;
     inPoint?: number;
+    effects?: Effect[];
+    keyframes?: Keyframe[];
   } | null;
   edge?: TransitionEdge;
   transitionId: string;
@@ -1979,14 +2144,9 @@ export const getTransitionAtTime = (
   tracks: Array<{
     id: string;
     type: string;
-    clips: Array<{
-      id: string;
-      startTime: number;
-      duration: number;
-      mediaId: string;
-      inPoint?: number;
-    }>;
+    clips: Clip[];
   }>,
+  isEligibleClip: (clip: Clip) => boolean = () => true,
 ): TransitionRenderInfo | null => {
   try {
     const transitionBridge = getTransitionBridge();
@@ -1994,11 +2154,7 @@ export const getTransitionAtTime = (
       return null;
     }
 
-    const videoTracks = tracks.filter(
-      (t) => t.type === "video" || t.type === "image",
-    );
-
-    for (const track of videoTracks) {
+    for (const track of tracks) {
       const transitions = transitionBridge.getTransitionsForTrack(track.id);
 
       for (const transition of transitions) {
@@ -2007,7 +2163,13 @@ export const getTransitionAtTime = (
           ? track.clips.find((c) => c.id === transition.clipBId)
           : undefined;
 
-        if (!clipA || (transition.clipBId && !clipB)) continue;
+        if (
+          !clipA ||
+          !isEligibleClip(clipA) ||
+          (transition.clipBId && (!clipB || !isEligibleClip(clipB)))
+        ) {
+          continue;
+        }
 
         if (
           transitionBridge.isTimeInTransition(
@@ -2028,6 +2190,8 @@ export const getTransitionAtTime = (
               duration: clipA.duration,
               mediaId: clipA.mediaId,
               inPoint: clipA.inPoint,
+              effects: clipA.effects,
+              keyframes: clipA.keyframes,
             },
             clipB: clipB
               ? {
@@ -2036,6 +2200,8 @@ export const getTransitionAtTime = (
                   duration: clipB.duration,
                   mediaId: clipB.mediaId,
                   inPoint: clipB.inPoint,
+                  effects: clipB.effects,
+                  keyframes: clipB.keyframes,
                 }
               : null,
             edge: transition.edge,

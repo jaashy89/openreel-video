@@ -1,11 +1,14 @@
 import type { Action, ValidationResult } from "../../types/actions";
+import { isObjectRemovalSettings } from "../../video/content-aware-fill/types";
+import { isWarpAnalysis } from "../../video/stabilization/warp/types";
 import type { Project } from "../../types/project";
 import { registerActionHandler } from "../registry";
 import type { ActionHandler } from "../registry";
 import { makeClipFieldHandler, findClip, patchClip } from "./clip-helpers";
+import { isFootageColorPreset } from "../../color/source-color";
+import { isTimeInterpolation } from "../../video/time-interpolation/types";
 
-const SPEED_MIN = 0.1;
-const SPEED_MAX = 20;
+import { CLIP_SPEED_MIN as SPEED_MIN, CLIP_SPEED_MAX as SPEED_MAX } from "../../editing/speed-limits";
 
 const isNumber = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
@@ -113,6 +116,40 @@ const handlers = [
       v == null || typeof v === "boolean" ? null : "reversed must be a boolean",
   }),
   makeClipFieldHandler({
+    type: "clip/setTimeInterpolation",
+    paramKey: "timeInterpolation",
+    field: "timeInterpolation",
+    validateValue: (v) =>
+      v === undefined || isTimeInterpolation(v)
+        ? null
+        : "timeInterpolation must be frameSampling, frameBlending or opticalFlow",
+  }),
+  makeClipFieldHandler({
+    type: "clip/setInterpolationQuality",
+    paramKey: "interpolationQuality",
+    field: "interpolationQuality",
+    validateValue: (v) =>
+      v === undefined || v === "low" || v === "medium" || v === "high"
+        ? null
+        : "interpolationQuality must be low, medium or high",
+  }),
+  makeClipFieldHandler({
+    type: "clip/setColorInterpretation",
+    paramKey: "colorInterpretation",
+    field: "colorInterpretation",
+    validateValue: (v) =>
+      v == null || isFootageColorPreset(v) ? null : "colorInterpretation must be an Interpret Footage preset id",
+    transform: (v) => (v == null ? undefined : v),
+  }),
+  makeClipFieldHandler({
+    type: "clip/setOcioInputSpace",
+    paramKey: "ocioInputSpace",
+    field: "ocioInputSpace",
+    validateValue: (v) =>
+      v == null || (typeof v === "string" && v.length > 0 && v.length <= 256) ? null : "ocioInputSpace must be a colour space name",
+    transform: (v) => (v == null ? undefined : v),
+  }),
+  makeClipFieldHandler({
     type: "clip/setPitchCorrection",
     paramKey: "pitchCorrection",
     field: "pitchCorrection",
@@ -125,10 +162,14 @@ const handlers = [
     type: "clip/setStabilization",
     paramKey: "stabilization",
     field: "stabilization",
-    validateValue: (v) =>
-      v == null || typeof v === "object"
-        ? null
-        : "stabilization must be an object",
+    validateValue: (v) => {
+      if (v == null) return null;
+      if (typeof v !== "object") return "stabilization must be an object";
+      const { warp, warpAnalysis } = v as { warp?: unknown; warpAnalysis?: unknown };
+      if (warp !== undefined && (warp === null || typeof warp !== "object")) return "stabilization.warp must be an object";
+      if (warpAnalysis !== undefined && !isWarpAnalysis(warpAnalysis)) return "stabilization.warpAnalysis is not a valid analysis";
+      return null;
+    },
   }),
   makeClipFieldHandler({
     type: "clip/setChromaKey",
@@ -136,6 +177,14 @@ const handlers = [
     field: "chromaKey",
     validateValue: (v) =>
       v == null || typeof v === "object" ? null : "chromaKey must be an object",
+  }),
+  makeClipFieldHandler({
+    type: "clip/setObjectRemoval",
+    paramKey: "objectRemoval",
+    field: "objectRemoval",
+    transform: (v) => (v == null ? undefined : v),
+    validateValue: (v) =>
+      v == null || isObjectRemovalSettings(v) ? null : "objectRemoval must be { enabled, maskId, dilate, feather, analysisKey? } within range",
   }),
   makeClipFieldHandler({
     type: "speed/setKeyframes",

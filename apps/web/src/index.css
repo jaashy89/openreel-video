@@ -28,13 +28,14 @@
     --inspector-w: 360px;
     --topbar-h: 40px;
     --toolnav-h: 64px;
-
-    color-scheme: dark;
   }
 
   /* light theme — 5AB "Foundry" (lime accent, Space Grotesk) */
   :root,
   [data-theme="light"] {
+    color-scheme: light;
+    --control-bg: #f7f7f9;
+    --text-button-bg: var(--bg-2);
     --bg: #f6f6f9;            /* window / app background */
     --bg-1: #ffffff;          /* cards & elevated surfaces */
     --bg-2: #f0f0f3;          /* recessed insets, pills, search fields */
@@ -77,6 +78,7 @@
   /* dark theme — Foundry ink, near-black */
   [data-theme="dark"],
   .dark {
+    color-scheme: dark;
     --bg: #0a0a0b;            /* ink */
     --bg-1: #131315;          /* panel */
     --bg-2: #1a1a1d;          /* panel2 */
@@ -201,6 +203,7 @@
   height: 10px;
 }
 ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: var(--bg-1); }
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border-radius: 99px;
