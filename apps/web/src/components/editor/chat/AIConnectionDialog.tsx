@@ -74,7 +74,7 @@ const providers = [
     name: "OpenRouter",
     subtitle: "Any model, one key",
     monogram: "R",
-    color: "#8C6EFF",
+    color: "#65a30d",
     provider: "compatible",
     baseUrl: "https://openrouter.ai/api/v1",
     model: "",

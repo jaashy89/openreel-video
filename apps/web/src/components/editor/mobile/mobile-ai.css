@@ -30,7 +30,7 @@
 .mobile-ai-input > textarea:focus-visible { box-shadow: none; }
 .mobile-ai-input > textarea::placeholder { color: #757575; }
 .mobile-ai-sheet .mobile-ai-input > button { width: 36px; min-width: 36px; height: 36px; min-height: 36px; border-radius: 50%; background: #2a2c31; color: #e8e9ec; border: 0; padding: 0; }
-.mobile-ai-sheet .mobile-ai-input > .mobile-ai-send { background: #8c6eff; color: #fff; }
+.mobile-ai-sheet .mobile-ai-input > .mobile-ai-send { background: var(--accent); color: var(--accent-fg); }
 .mobile-ai-input > .mobile-ai-mic[aria-pressed="true"] { color: var(--accent); }
 .mobile-ai-input > button > svg { width: 17px; height: 17px; }
 .mobile-ai-voice-status { margin: 0; font-size: 12px; color: #c4c6cc; }

@@ -21,7 +21,7 @@
 .mobile-project-quick strong { font-size: 13px; font-weight: 600; }
 .mobile-project-quick small { color: var(--mobile-muted); font-size: 11.5px; font-weight: 400; line-height: 1.3; }
 .mobile-project-quick > .is-ai { background: #1f1a30; border-color: #3a3160; }
-.mobile-project-quick > .is-ai > span { background: #2d2545; color: #dcd0ff; }
+.mobile-project-quick > .is-ai > span { background: var(--accent); color: var(--accent-fg); }
 .mobile-project-drafts { display: flex; flex-direction: column; gap: 10px; }
 .mobile-project-section-title { display: flex; align-items: baseline; justify-content: space-between; }
 .mobile-project-section-title h2 { margin: 0; font-size: 17px; font-weight: 600; }

@@ -72,7 +72,7 @@ const recipes = [
     id: "shorts",
     name: "Podcast to Shorts",
     icon: Smartphone,
-    color: "#9e79ff",
+    color: "#84cc16",
     description:
       "Find the 3 strongest moments, reframe to 9:16 and add captions.",
     steps: "6 steps · AI",

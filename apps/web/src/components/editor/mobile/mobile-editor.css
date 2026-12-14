@@ -10,7 +10,7 @@
 .mobile-editor-title-button > span { display: flex; gap: 3px; align-items: center; font-size: 11.5px; font-weight: 400; color: #a1a4ac; white-space: nowrap; }
 .mobile-editor-title-button .workspace-saved { display: inline; margin: 0; font: inherit; color: inherit; }
 .mobile-editor-title-button .workspace-saved svg { display: none; }
-.mobile-editor-topbar .mobile-editor-ai, .mobile-editor-topbar .mobile-editor-export, .mobile-editor-topbar .mobile-native-export button { height: 32px; min-height: 32px; min-width: 0; flex-shrink: 0; padding: 0 12px; border: 0; border-radius: 16px; font-size: 14px; font-weight: 600; background: #2d2545; color: #dcd0ff; gap: 5px; }
+.mobile-editor-topbar .mobile-editor-ai, .mobile-editor-topbar .mobile-editor-export, .mobile-editor-topbar .mobile-native-export button { height: 32px; min-height: 32px; min-width: 0; flex-shrink: 0; padding: 0 12px; border: 0; border-radius: 16px; font-size: 14px; font-weight: 600; background: var(--accent); color: var(--accent-fg); gap: 5px; }
 .mobile-editor-topbar .mobile-editor-ai svg { width: 15px; height: 15px; }
 .mobile-editor-topbar .mobile-editor-export, .mobile-editor-topbar .mobile-native-export button { padding: 0 14px; background: var(--accent); color: var(--accent-fg); }
 .mobile-editor-topbar .mobile-native-export svg { display: none; }

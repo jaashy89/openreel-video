@@ -1,13 +1,14 @@
 /**
  * API proxy utility for third-party service calls.
  *
- * In development: calls third-party APIs directly (for convenience).
- * In production: built-in services route through Cloudflare Pages Functions.
- * User-defined compatible endpoints are called directly to avoid
- * turning the hosted proxy into an arbitrary-destination relay.
+ * ClipCut privacy policy: every call goes DIRECTLY from the user's browser
+ * to the third-party API — over HTTPS, keys in headers only, `credentials:
+ * "omit"`, and never through the deployment's server. The former
+ * production route via a same-origin `/api/proxy` (which transmitted the
+ * user's API key to the host) was removed so the host can never see,
+ * store, or relay a key. User-defined compatible endpoints are likewise
+ * called directly.
  */
-
-const isDev = import.meta.env.DEV;
 
 const DIRECT_CONFIG = {
   elevenlabs: {
@@ -141,6 +142,7 @@ export async function apiFetch(
     }
     return fetch(`${normalizedBaseUrl}${path}`, {
       ...requestOptions,
+      credentials: "omit",
       headers: {
         ...safeHeaders,
         ...authHeaders,
@@ -148,24 +150,16 @@ export async function apiFetch(
     });
   }
 
-  if (isDev) {
-    const config = DIRECT_CONFIG[service];
-    const url = `${config.baseUrl}${path}`;
-    return fetch(url, {
-      ...requestOptions,
-      headers: {
-        ...config.authHeaders(apiKey),
-        ...extraHeaders,
-      },
-    });
-  }
-
-  // Production: route through same-origin proxy
-  const url = `/api/proxy/${service}${path}`;
+  // Built-in services: direct browser → provider, in every environment.
+  // The API key travels only to the provider the user chose, never to
+  // the deployment host or any other intermediary.
+  const config = DIRECT_CONFIG[service];
+  const url = `${config.baseUrl}${path}`;
   return fetch(url, {
     ...requestOptions,
+    credentials: "omit",
     headers: {
-      "x-proxy-api-key": apiKey,
+      ...config.authHeaders(apiKey),
       ...extraHeaders,
     },
   });

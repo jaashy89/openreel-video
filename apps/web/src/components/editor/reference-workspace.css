@@ -2592,9 +2592,9 @@ button.workspace-track-badge:hover {
   height: auto;
 }
 
-/* AI assist uses the same three-column frame, with a purple review accent. */
+/* AI assist uses the same three-column frame, with the Foundry lime accent. */
 .workspace-ai-connect {
-  --ai: #8c6eff;
+  --ai: var(--accent);
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -2676,7 +2676,7 @@ button.workspace-track-badge:hover {
 .workspace-ai-plans strong { font-size: 12.5px; font-weight: 600; line-height: 15px; }
 .workspace-ai-plans span { font-size: 11px; line-height: 14px; color: var(--fg-3); }
 .workspace-ai-plans > button[data-state="on"] {
-  border: 2px solid #8c6eff;
+  border: 2px solid var(--accent);
   background: var(--ai-selected-bg);
   color: var(--fg);
 }
@@ -2701,7 +2701,7 @@ button.workspace-track-badge:hover {
   text-align: left;
 }
 .workspace-ai-providers > button[aria-pressed="true"] {
-  border: 2px solid #8c6eff;
+  border: 2px solid var(--accent);
   background: var(--ai-selected-bg);
 }
 .workspace-provider-monogram {
@@ -2852,7 +2852,7 @@ button.workspace-track-badge:hover {
   text-decoration: underline;
   color: var(--fg-3);
 }
-.workspace-ai-primary { background: #8c6eff !important; color: #fff !important; font-weight: 600 !important; }
+.workspace-ai-primary { background: var(--accent) !important; color: var(--accent-fg) !important; font-weight: 600 !important; }
 .workspace-ai-primary:disabled { background: var(--text-button-bg) !important; color: var(--fg-muted) !important; border: 1px solid var(--bg-3); opacity: 1; cursor: not-allowed; }
 .workspace-ai-connect > footer > div > button:first-child {
   padding: 0 14px;
@@ -3034,7 +3034,7 @@ button.workspace-track-badge:hover {
   gap: 8px;
 }
 .workspace-chat-input:focus-within {
-  border-color: #8c6eff;
+  border-color: var(--accent);
 }
 .workspace-chat-input textarea {
   font: 12.5px/1.5 Inter, sans-serif;
@@ -3046,8 +3046,8 @@ button.workspace-track-badge:hover {
   resize: none;
 }
 .workspace-chat-input button[aria-label="Send"] {
-  background: #8c6eff !important;
-  color: white;
+  background: var(--accent) !important;
+  color: var(--accent-fg);
   width: 30px;
   height: 30px;
   border-radius: 8px;
@@ -3441,7 +3441,7 @@ button.workspace-track-badge:hover {
   font-size: 10px;
 }
 .workspace-generate .workspace-panel-tabs > button[aria-selected="true"] {
-  border-bottom-color: #8c6eff;
+  border-bottom-color: var(--accent);
 }
 .workspace-clear-preview-cache {
   display: inline;
@@ -3482,9 +3482,9 @@ button.workspace-track-badge:hover {
   font-size: 12px;
 }
 .workspace-generate .workspace-chips button[aria-pressed="true"] {
-  background: #8c6eff24;
-  border-color: #8c6eff66;
-  color: #d6c8ff;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
 }
 .workspace-generate .workspace-ai-primary {
   height: 29px;
@@ -3507,9 +3507,9 @@ button.workspace-track-badge:hover {
   font: 600 10px monospace;
 }
 .workspace-generate-ratios button[aria-pressed="true"] {
-  background: #8c6eff24;
-  border-color: #8c6eff66;
-  color: #d6c8ff;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
 }
 .workspace-generate-disclosure {
   font-size: 9px;
@@ -3538,11 +3538,11 @@ button.workspace-track-badge:hover {
   white-space: normal;
 }
 .workspace-generation-result > button:first-child[aria-pressed="true"] {
-  border-color: #8c6eff;
-  box-shadow: 0 0 0 1px #8c6eff;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .workspace-generation-result[data-status="pending"] > button:first-child {
-  border: 1px dashed #8c6eff;
+  border: 1px dashed var(--accent);
   opacity: 1;
 }
 .workspace-generation-result[data-status="pending"] > button:first-child > span {
@@ -3567,7 +3567,7 @@ button.workspace-track-badge:hover {
 }
 .workspace-generation-progress > div {
   width: 40%;
-  background: #8c6eff;
+  background: var(--accent);
   animation: workspace-generation-pending 1.6s ease-in-out infinite;
 }
 @keyframes workspace-generation-pending {

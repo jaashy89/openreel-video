@@ -42,6 +42,9 @@ html[data-theme="light"] {
   --selected: #ecfccb;      /* lime-100 soft selected state */
   --waveform: #65a30d;
   --c-audio-waveform: var(--waveform); /* audio-clip waveforms — was upstream emerald #62d6a6 */
+  /* AI identity is the Foundry lime too — was upstream purple #eee8ff/#53348a */
+  --ai-selected-bg: #ecfccb;
+  --ai-selected-fg: #4d7c0f;
 
   /* accent — darker lime for light surfaces so it reads on white
      (bright #DFFF61 is reserved for dark mode where it pops on ink) */
@@ -111,6 +114,9 @@ html.dark {
   --tl-bg: #0a0a0b;
   --waveform: #dfff61;
   --c-audio-waveform: var(--waveform); /* audio-clip waveforms — was upstream emerald #62d6a6 */
+  /* AI identity is the Foundry lime too — was upstream purple #2d2545/#dcd0ff */
+  --ai-selected-bg: #dfff6133;
+  --ai-selected-fg: #dfff61;
   --stage-bg: #0a0a0b;
   --chip-selected-bg: var(--selected); /* beats reference-workspace.css gray #26282d */
 
