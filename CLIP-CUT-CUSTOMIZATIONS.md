@@ -45,6 +45,10 @@ These are small edits inside files upstream owns — a merge can revert them.
 | `apps/web/package.json` | Deploy scripts `--project-name=clipcut`. |
 | `apps/web/functions/api/proxy/[[catchall]].ts` | CORS origins `clipcut.pages.dev`, `clipcut-preview.pages.dev`. |
 | `apps/web/src/components/editor/AboutDialog.tsx` | No `apps/desktop/package.json` import (this fork is web-only); falls back to the web version. |
+| `apps/web/src/components/editor/Toolbar.tsx` | Workspace brand button reads `ClipCut` (not OpenReel). |
+| `apps/web/src/components/editor/about-links.ts` | Docs/issues links point at the fork repo (jaashy89/openreel-video). |
+| `packages/i18n/src/translate.ts` | Brand substitution: every translated/fallback string renders OpenReel as **ClipCut** (all languages, including English). Keys, URLs and hyphenated identifiers stay untouched — dictionaries and components stay pure upstream. |
+| `README.md` / `README.zh-CN.md` | Fork-branded: title ClipCut, editor link `clipcut.pages.dev`, clone URLs to the fork repo, upstream-only download/store/sponsor links removed. (Intentional upstream mentions remain only in the "tracks upstream" lines.) |
 | `packages/ui/src/styles/globals.css` | Fork's version. |
 | `packages/agent/src/gen-docs.ts` | "ClipCut Agent" branding in the generated doc title. |
 
@@ -53,7 +57,7 @@ These are small edits inside files upstream owns — a merge can revert them.
 - **Web-only**: `apps/desktop`, `apps/studio`, `apps/image`, `apps/cloud`, `docs/` (except the agent docs above), `infra/`, `scripts/filters` stay **removed**. Resolve merge conflicts on them as "keep deleted".
 - **No CI**: `.github` stays minimal (FUNDING.yml only). Do not accept upstream's desktop/perf/release workflows.
 - **Deleted upstream files stay deleted** (e.g. the `mcp-instructions.drift.test.ts` cross-desktop test, `apps/web/src/services/proxy-fullres-export.test.ts` walking `apps/desktop` — that one is patched to tolerate the missing dir).
-- **Non-English i18n dictionaries** still say "OpenReel" (upstream's locale files). Rebranding them is an open task; English UI shows ClipCut via source strings.
+- **Branding at the i18n layer**: `packages/i18n/src/translate.ts` rewrites OpenReel → ClipCut in every rendered message (all locales, English fallback included). Locale dictionaries and component source strings stay pure upstream, so merges can't revert visible branding.
 - **Cloud endpoints** point at upstream's live services (`api.openreel.video`, `openreel-3pq.pages.dev` share API). The fork's former `cloud.clipcut.5ab.org` GPU cloud predates the new architecture. If you self-host, update `apps/web/src/config/api-endpoints.ts` and the `SHARE_SERVICE` binding in `apps/web/wrangler.toml`.
 
 ## 4. Upstream merge procedure

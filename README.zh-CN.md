@@ -1,20 +1,18 @@
-# OpenReel Video
+# ClipCut
 
 > **开源版 CapCut 替代品。在浏览器里完成专业视频剪辑。素材不上传，无需安装，100% 开源。**
 
-OpenReel Video 是一款完全在客户端运行的浏览器视频编辑器：解码、合成、预览和导出都在你的设备上完成，不依赖昂贵的软件或云端转码。仓库同时包含 Electron 桌面端，以及 Studio（效果/滤镜/模板创作）、Image（图片编辑）和 Cloud（市场与协作）等应用。
+ClipCut 是一款完全在客户端运行的浏览器视频编辑器：解码、合成、预览和导出都在你的设备上完成，不依赖昂贵的软件或云端转码。
 
-**[在线编辑器](https://openreel-3pq.pages.dev/)** | **[桌面版下载](https://github.com/Augani/openreel-video/releases/latest)** | **[Android 安装包](https://github.com/Augani/openreel-video/releases/tag/android-v1.0.19)** | **[English](README.md)** | **[贡献指南](CONTRIBUTING.md)** | **[讨论区](https://github.com/Augani/openreel-video/discussions)** | **[Twitter](https://x.com/python_xi)**
+**[在线编辑器](https://clipcut.pages.dev/)** | **[English](README.md)** | **[贡献指南](CONTRIBUTING.md)** | **[讨论区](https://github.com/jaashy89/openreel-video/discussions)**
 
-在 Mac 上下载前，请先打开 **苹果菜单 → 关于本机**。搭载 Apple 芯片（M 系列）的 Mac 请选择 **arm64.dmg**，搭载 Intel 处理器的 Mac 请选择 **x64.dmg**。在 Apple 芯片上运行 Intel 版本可能会明显拖慢启动和时间线编辑。
+ClipCut 跟踪上游 [OpenReel Video](https://github.com/Augani/openreel-video) 的更新；本分支的品牌、主题与浏览器插件定制说明见 [CLIP-CUT-CUSTOMIZATIONS.md](CLIP-CUT-CUSTOMIZATIONS.md)。
 
-我们正在恢复 OpenReel 的常用域名。在此期间，请通过 [Cloudflare 临时网站](https://open-reel.niiyeboah1996.workers.dev/)访问 OpenReel，或使用上方的编辑器和下载链接。[域名恢复进展](https://github.com/Augani/openreel-video/issues/149)
-
-![代码行数](https://img.shields.io/badge/Lines%20of%20Code-130k+-blue) ![License](https://img.shields.io/badge/License-MIT-green) ![Status](https://img.shields.io/badge/Status-Beta-orange) ![Open Source](https://img.shields.io/badge/Open%20Source-100%25-brightgreen) ![简体中文](https://img.shields.io/badge/UI-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-brightgreen)
+![代码行数](https://img.shields.io/badge/Lines%20of%20Code-130k+-blue) ![License](https://img.shields.io/badge/License-MIT-green) ![Status](https://img.shields.io/badge/Status-Beta-orange) ![Open Source](https://img.shields.io/badge/Open%20Source-100%25-brightgreen)
 
 ---
 
-## 为什么选择 OpenReel？
+## 为什么选择 ClipCut？
 
 - **100% 客户端处理**：视频素材不会离开你的设备，没有上传、没有云端转码，隐私完全由你掌握。
 - **浏览器版无需安装**：打开 Chrome / Edge 即可开始；需要原生能力时再使用桌面版。
@@ -100,7 +98,7 @@ OpenReel Video 是一款完全在客户端运行的浏览器视频编辑器：�
 
 ### 在线体验
 
-访问 **[在线编辑器](https://openreel-3pq.pages.dev/)** 即可开始。
+访问 **[在线编辑器](https://clipcut.pages.dev/)** 即可开始。
 
 想通过聊天使用 OpenAI、Anthropic 或任意 OpenAI 兼容端点进行剪辑，请参考
 **[AI 编辑器配置指南](docs/AGENT-GUIDE.md#bring-your-own-key-web--desktop-chat)**。
@@ -109,7 +107,7 @@ OpenReel Video 是一款完全在客户端运行的浏览器视频编辑器：�
 
 ```bash
 # 克隆仓库
-git clone https://github.com/Augani/openreel-video.git
+git clone https://github.com/jaashy89/openreel-video.git
 cd openreel-video
 
 # 安装依赖（需要 Node.js 18+，推荐 22）
@@ -275,7 +273,7 @@ pnpm --filter @openreel/desktop test:hdr-e2e
 
 ## AI 辅助开发
 
-OpenReel 也是 AI 辅助开源开发的一次实验。Claude AI 参与：
+ClipCut 上游的 OpenReel 也是 AI 辅助开源开发的一次实验。Claude AI 参与：
 
 - **Issue 分诊**：审阅并回复问题
 - **代码实现**：编写功能与修复缺陷
@@ -308,7 +306,7 @@ OpenReel 也是 AI 辅助开源开发的一次实验。Claude AI 参与：
 
 ```bash
 # Fork 并克隆
-git clone https://github.com/Augani/openreel-video.git
+git clone https://github.com/jaashy89/openreel-video.git
 
 # 创建功能分支
 git checkout -b feat/your-feature

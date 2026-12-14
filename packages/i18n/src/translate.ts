@@ -42,14 +42,29 @@ export function followLanguageDictionary(): () => void {
   return languageStore.subscribe(update);
 }
 
+/**
+ * ClipCut fork: brand substitution applied to every rendered message.
+ * Upstream strings (and every locale dictionary) say "OpenReel"; this fork
+ * renders them as ClipCut without editing a single dictionary or component,
+ * so upstream merges cannot revert it. Deliberately left out: URLs and
+ * hyphenated identifiers (open-reel.*, openreel-* keys stay functional).
+ */
+const BRAND = /\bOpen\s?Reel(\s?Video)?\b/g;
+
+function rebrand(text: string): string {
+  return text.replace(BRAND, "ClipCut");
+}
+
 export function translate(
   locale: Locale,
   source: string,
   vars?: Record<string, string | number>,
 ): string {
   const dictionary = cached.get(locale) ?? (locale === "zh-CN" ? zhCNCore : undefined);
-  const template = dictionary && Object.prototype.hasOwnProperty.call(dictionary, source)
-    ? dictionary[source] : source;
+  const template = rebrand(
+    dictionary && Object.prototype.hasOwnProperty.call(dictionary, source)
+      ? dictionary[source] : source,
+  );
   if (!vars) return template;
   return template.replace(PLACEHOLDER, (match: string, key: string) =>
     Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match,

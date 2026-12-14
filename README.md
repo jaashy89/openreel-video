@@ -1,30 +1,25 @@
-# OpenReel Video
+# ClipCut
 
 **[English](README.md) | [简体中文](README.zh-CN.md)**
 
-> **Open-source video editing for desktop computers and desktop browsers.**
+> **Open-source video editing for desktop browsers.**
 
-OpenReel Video is a fully-featured browser-based video editor that runs entirely client-side. Built with React, TypeScript, WebCodecs, and WebGPU for professional-grade video editing without the need for expensive software or cloud processing.
+ClipCut is a fully-featured browser-based video editor that runs entirely client-side. Built with React, TypeScript, WebCodecs, and WebGPU for professional-grade video editing without the need for expensive software or cloud processing.
 
-**[Open the editor](https://openreel-3pq.pages.dev/)** | **[Desktop downloads](https://github.com/Augani/openreel-video/releases/latest)** | **[Android APK](https://github.com/Augani/openreel-video/releases/tag/android-v1.0.19)** | **[Documentation](CONTRIBUTING.md)** | **[Discussions](https://github.com/Augani/openreel-video/discussions)** | **[Twitter](https://x.com/python_xi)**
+**[Open the editor](https://clipcut.pages.dev/)** | **[Documentation](CONTRIBUTING.md)** | **[Discussions](https://github.com/jaashy89/openreel-video/discussions)**
 
-On a Mac, check **Apple menu → About This Mac** before downloading. Choose the **arm64.dmg** installer for Apple silicon (M-series) or **x64.dmg** for an Intel processor. Running the Intel build on Apple silicon can make startup and timeline editing much slower.
+ClipCut tracks upstream [OpenReel Video](https://github.com/Augani/openreel-video); see [CLIP-CUT-CUSTOMIZATIONS.md](CLIP-CUT-CUSTOMIZATIONS.md) for the fork's branding, theme and extension customizations.
 
-While we sort out the OpenReel domain, please use the [Cloudflare editor](https://openreel-3pq.pages.dev/), the [OpenReel website on Cloudflare](https://open-reel.niiyeboah1996.workers.dev/), and [GitHub Releases for macOS, Windows, and Linux downloads](https://github.com/Augani/openreel-video/releases/latest).
-
-Choose the editor language in **Project settings → Editor → Language**. Czech, English, French, Simplified Chinese, Turkish and Vietnamese cover the full interface message catalog across Video, Image, Studio and the desktop editor. To help translate or review editing terms, see the [translation guide](CONTRIBUTING.md#-translation).
-
-![OpenReel Editor](https://img.shields.io/badge/Lines%20of%20Code-130k+-blue) ![License](https://img.shields.io/badge/License-MIT-green) ![Status](https://img.shields.io/badge/Status-Beta-orange) ![Open Source](https://img.shields.io/badge/Open%20Source-100%25-brightgreen) [![Sponsor Augani](https://img.shields.io/github/sponsors/Augani?logo=githubsponsors&label=Sponsor&color=EA4AAA)](https://github.com/sponsors/Augani)
+![ClipCut Editor](https://img.shields.io/badge/Lines%20of%20Code-130k+-blue) ![License](https://img.shields.io/badge/License-MIT-green) ![Status](https://img.shields.io/badge/Status-Beta-orange) ![Open Source](https://img.shields.io/badge/Open%20Source-100%25-brightgreen)
 
 ---
 
-## OpenReel 2.0
+## ClipCut 2.0
 
 [Review the editing workflows](docs/releases/v2.0.0.md) or [connect an agent](docs/AGENT-GUIDE.md). Ask the assistant to check cuts, compare frames, add picture-in-picture and build animated effects. Use [compact MCP](docs/MCP-SETUP.md#compact-mode) for a client with a small context window.
 
-On mobile, get OpenReel Video for [iPhone](https://apps.apple.com/app/openreel-video/id6770714857) or [Android](https://play.google.com/store/apps/details?id=com.pythonxi.openreelvideo).
 
-## Why OpenReel?
+## Why ClipCut?
 
 - **Local editing** - Standard editing runs on your device. Optional AI chat sends instructions, edit metadata and requested preview frames to your chosen endpoint. You can disable frame sharing.
 - **No Installation** - Works in Chrome/Edge. Just open and start editing.
@@ -106,7 +101,7 @@ On mobile, get OpenReel Video for [iPhone](https://apps.apple.com/app/openreel-v
 ## Quick Start
 
 ### Try Online
-Open the **[browser editor](https://openreel-3pq.pages.dev/)** to start editing immediately.
+Open the **[browser editor](https://clipcut.pages.dev/)** to start editing immediately.
 
 To edit by chatting with OpenAI, Anthropic, or any OpenAI-compatible endpoint, follow the
 **[AI Editor setup guide](docs/AGENT-GUIDE.md#bring-your-own-key-web--desktop-chat)**.
@@ -115,7 +110,7 @@ To edit by chatting with OpenAI, Anthropic, or any OpenAI-compatible endpoint, f
 
 ```bash
 # Clone the repository
-git clone https://github.com/Augani/openreel-video.git
+git clone https://github.com/jaashy89/openreel-video.git
 cd openreel-video
 
 # Install dependencies (requires Node.js 18+)
@@ -200,7 +195,7 @@ openreel/
 
 ## AI-Managed Development
 
-OpenReel is an experiment in AI-assisted open source development. Claude AI helps manage:
+ClipCut is a fork of OpenReel, an experiment in AI-assisted open source development. Claude AI helps manage:
 
 - **Issue triage** - Reviews and responds to issues
 - **Code implementation** - Writes features and fixes bugs
@@ -232,7 +227,7 @@ We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 **Development workflow:**
 ```bash
 # Fork and clone
-git clone https://github.com/Augani/openreel-video.git
+git clone https://github.com/jaashy89/openreel-video.git
 
 # Create feature branch
 git checkout -b feat/your-feature

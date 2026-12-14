@@ -79,6 +79,16 @@ check("generated agent doc is ClipCut-branded", "docs/AGENT-CAPABILITIES.md", (s
   s.includes("# ClipCut Agent — Capability Reference"));
 check("AboutDialog needs no desktop package", "apps/web/src/components/editor/AboutDialog.tsx", (s) =>
   !s.includes("desktop/package.json"));
+check("i18n rebrands OpenReel to ClipCut", "packages/i18n/src/translate.ts", (s) =>
+  s.includes("rebrand") && s.includes("ClipCut"));
+check("toolbar brand button says ClipCut", "apps/web/src/components/editor/Toolbar.tsx", (s) =>
+  /\/>ClipCut/.test(s) && !/\/>OpenReel/.test(s));
+check("about links point at the fork repo", "apps/web/src/components/editor/about-links.ts", (s) =>
+  s.includes("github.com/jaashy89/openreel-video"));
+check("README is ClipCut-branded", "README.md", (s) =>
+  s.startsWith("# ClipCut") && s.includes("https://clipcut.pages.dev/"));
+check("Chinese README is ClipCut-branded", "README.zh-CN.md", (s) =>
+  s.startsWith("# ClipCut") && s.includes("https://clipcut.pages.dev/"));
 
 console.log(
   failures === 0
